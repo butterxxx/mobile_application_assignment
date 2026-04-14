@@ -1,7 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'loginpage.dart';
 
-void main() {
+const String supabaseUrl = 'https://cdtfjhiibyamltedncwt.supabase.co';
+const String supabaseAnonKey = 'sb_publishable_g3jc_MaKgmYBpt2pCngCtg_V63xQ_ui';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+
+  await Supabase.initialize(
+    url: supabaseUrl,
+    anonKey: supabaseAnonKey,
+  );
+
   runApp(const MyApp());
 }
 
