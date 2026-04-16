@@ -31,10 +31,18 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
       });
 
       final user = supabase.auth.currentUser;
-      if (user == null) return;
+      if (user == null) {
+        if (!mounted) return;
+        setState(() {
+          activePickups = [];
+          pickupHistory = [];
+          isLoading = false;
+        });
+        return;
+      }
 
       final response = await supabase
-          .from('pickup_requests')
+          .from('pickup')
           .select()
           .eq('user_id', user.id)
           .order('created_at', ascending: false);
@@ -42,25 +50,65 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
       final List<Map<String, dynamic>> allPickups =
       List<Map<String, dynamic>>.from(response);
 
-      setState(() {
-        activePickups = allPickups
-            .where((item) =>
-        item['status'] == 'Scheduled' || item['status'] == 'In Progress')
-            .toList();
+      if (!mounted) return;
 
-        pickupHistory = allPickups
-            .where((item) =>
-        item['status'] == 'Completed' || item['status'] == 'Cancelled')
-            .toList();
+      setState(() {
+        activePickups = allPickups.where((item) {
+          final status = (item['status'] ?? '').toString();
+          return status == 'Scheduled' || status == 'In Progress';
+        }).toList();
+
+        pickupHistory = allPickups.where((item) {
+          final status = (item['status'] ?? '').toString();
+          return status == 'Completed' || status == 'Cancelled';
+        }).toList();
       });
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to fetch pickups: $e')),
       );
     } finally {
+      if (!mounted) return;
       setState(() {
         isLoading = false;
       });
+    }
+  }
+
+  String formatPickupDateTime(Map<String, dynamic> pickup) {
+    final date = pickup['pickup_date']?.toString() ?? '';
+    final timeSlot = pickup['time_slot']?.toString() ?? '';
+    return '$date $timeSlot';
+  }
+
+  Color getStatusColor(String status) {
+    switch (status) {
+      case 'Scheduled':
+        return Colors.orange;
+      case 'In Progress':
+        return Colors.blue;
+      case 'Completed':
+        return AppColors.primaryGreen;
+      case 'Cancelled':
+        return Colors.redAccent;
+      default:
+        return AppColors.textGrey;
+    }
+  }
+
+  IconData getStatusIcon(String status) {
+    switch (status) {
+      case 'Completed':
+        return Icons.check_circle_outline;
+      case 'Cancelled':
+        return Icons.cancel_outlined;
+      case 'In Progress':
+        return Icons.local_shipping_outlined;
+      case 'Scheduled':
+        return Icons.schedule_outlined;
+      default:
+        return Icons.info_outline;
     }
   }
 
@@ -105,13 +153,14 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
           ),
           const SizedBox(height: 18),
           GestureDetector(
-            onTap: () {
-              Navigator.push(
+            onTap: () async {
+              await Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => const AddToCartPage(),
                 ),
               );
+              fetchPickups();
             },
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -121,8 +170,10 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.shopping_bag_outlined,
-                      color: AppColors.darkGreen),
+                  const Icon(
+                    Icons.shopping_bag_outlined,
+                    color: AppColors.darkGreen,
+                  ),
                   const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
@@ -159,6 +210,8 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
   }
 
   Widget buildPickupCard(Map<String, dynamic> pickup) {
+    final status = (pickup['status'] ?? 'Scheduled').toString();
+
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.all(14),
@@ -195,29 +248,52 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Mixed Recycle Items',
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Scheduled Date Time - ${pickup['pickup_date']} ${pickup['time_slot']}',
+                      'Scheduled: ${formatPickupDateTime(pickup)}',
                       style: const TextStyle(
                         fontSize: 12,
                         color: Color(0xFF94A3B8),
                       ),
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      '#PCK-${pickup['id']}',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textGrey,
-                        fontWeight: FontWeight.w700,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          '#PCK-${pickup['id']}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textGrey,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: getStatusColor(status).withOpacity(0.12),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: Text(
+                            status,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: getStatusColor(status),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
@@ -231,15 +307,16 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                 ),
-                onPressed: () {
-                  Navigator.push(
+                onPressed: () async {
+                  await Navigator.push(
                     context,
                     MaterialPageRoute(
                       builder: (_) => PickupDetailsPage(
-                        pickupRequestId: pickup['id'],
+                        pickupId: pickup['id'],
                       ),
                     ),
                   );
+                  fetchPickups();
                 },
                 child: const Text('Track'),
               ),
@@ -251,6 +328,8 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
   }
 
   Widget buildHistoryCard(Map<String, dynamic> pickup) {
+    final status = (pickup['status'] ?? '').toString();
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(14),
@@ -258,41 +337,66 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(22),
       ),
-      child: Row(
-        children: [
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: const Color(0xFFE9F8F0),
-              borderRadius: BorderRadius.circular(23),
-            ),
-            child: Icon(
-              pickup['status'] == 'Completed'
-                  ? Icons.check_circle_outline
-                  : Icons.cancel_outlined,
-              color: pickup['status'] == 'Completed'
-                  ? AppColors.primaryGreen
-                  : Colors.redAccent,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              'Pickup #PCK-${pickup['id']} - ${pickup['status']}',
-              style: const TextStyle(
-                fontWeight: FontWeight.w700,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(22),
+        onTap: () async {
+          await Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => PickupDetailsPage(
+                pickupId: pickup['id'],
               ),
             ),
-          ),
-          Text(
-            '${pickup['pickup_date']}',
-            style: const TextStyle(
-              fontSize: 12,
-              color: AppColors.textGrey,
+          );
+          fetchPickups();
+        },
+        child: Row(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: getStatusColor(status).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(23),
+              ),
+              child: Icon(
+                getStatusIcon(status),
+                color: getStatusColor(status),
+              ),
             ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Pickup #PCK-${pickup['id']} - $status',
+                style: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+            Text(
+              '${pickup['pickup_date']}',
+              style: const TextStyle(
+                fontSize: 12,
+                color: AppColors.textGrey,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget buildEmptyState(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 20),
+      child: Center(
+        child: Text(
+          text,
+          style: const TextStyle(
+            color: AppColors.textGrey,
+            fontSize: 14,
           ),
-        ],
+        ),
       ),
     );
   }
@@ -345,10 +449,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
               if (isLoading)
                 const Center(child: CircularProgressIndicator())
               else if (activePickups.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Text('No active pickups'),
-                )
+                buildEmptyState('No active pickups')
               else
                 ...activePickups.map(buildPickupCard),
               const SizedBox(height: 20),
@@ -360,11 +461,10 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                 ),
               ),
               const SizedBox(height: 12),
-              if (pickupHistory.isEmpty)
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 20),
-                  child: Text('No pickup history'),
-                )
+              if (isLoading)
+                const SizedBox.shrink()
+              else if (pickupHistory.isEmpty)
+                buildEmptyState('No pickup history')
               else
                 ...pickupHistory.map(buildHistoryCard),
             ],

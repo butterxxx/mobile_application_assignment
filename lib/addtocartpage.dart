@@ -11,6 +11,7 @@ class CartItemModel {
   final int quantity;
   final int co2Reduction;
   final bool isSelected;
+  final int status;
 
   CartItemModel({
     required this.id,
@@ -20,6 +21,7 @@ class CartItemModel {
     required this.quantity,
     required this.co2Reduction,
     required this.isSelected,
+    required this.status,
   });
 
   factory CartItemModel.fromJson(Map<String, dynamic> json) {
@@ -31,7 +33,21 @@ class CartItemModel {
       quantity: json['quantity'] ?? 1,
       co2Reduction: json['co2_reduction'] ?? 0,
       isSelected: json['is_selected'] ?? true,
+      status: json['status'] ?? 0,
     );
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'item_name': itemName,
+      'category': category,
+      'weight': weight,
+      'quantity': quantity,
+      'co2_reduction': co2Reduction,
+      'is_selected': isSelected,
+      'status': status,
+    };
   }
 }
 
@@ -55,6 +71,12 @@ class _AddToCartPageState extends State<AddToCartPage> {
     fetchCartItems();
   }
 
+  List<CartItemModel> get selectedItems {
+    return cartItems.where((item) => item.isSelected).toList();
+  }
+
+  bool get hasSelectedItems => selectedItems.isNotEmpty;
+
   Future<void> fetchCartItems() async {
     try {
       setState(() {
@@ -66,6 +88,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
       if (user == null) {
         setState(() {
           cartItems = [];
+          isLoading = false;
         });
         return;
       }
@@ -74,6 +97,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
           .from('cart')
           .select()
           .eq('user_id', user.id)
+          .eq('status', 0)
           .order('created_at', ascending: false);
 
       final data = (response as List)
@@ -84,12 +108,14 @@ class _AddToCartPageState extends State<AddToCartPage> {
         cartItems = data;
       });
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to fetch cart items: $e'),
         ),
       );
     } finally {
+      if (!mounted) return;
       setState(() {
         isLoading = false;
       });
@@ -97,9 +123,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
   }
 
   Future<void> updateQuantity(CartItemModel item, int newQuantity) async {
-    if (newQuantity < 1) {
-      return;
-    }
+    if (newQuantity < 1) return;
 
     try {
       await supabase
@@ -107,8 +131,9 @@ class _AddToCartPageState extends State<AddToCartPage> {
           .update({'quantity': newQuantity})
           .eq('id', item.id);
 
-      fetchCartItems();
+      await fetchCartItems();
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to update quantity: $e'),
@@ -124,8 +149,25 @@ class _AddToCartPageState extends State<AddToCartPage> {
           .update({'is_selected': value})
           .eq('id', item.id);
 
-      fetchCartItems();
+      setState(() {
+        cartItems = cartItems.map((cartItem) {
+          if (cartItem.id == item.id) {
+            return CartItemModel(
+              id: cartItem.id,
+              itemName: cartItem.itemName,
+              category: cartItem.category,
+              weight: cartItem.weight,
+              quantity: cartItem.quantity,
+              co2Reduction: cartItem.co2Reduction,
+              isSelected: value,
+              status: cartItem.status,
+            );
+          }
+          return cartItem;
+        }).toList();
+      });
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to update selection: $e'),
@@ -138,17 +180,53 @@ class _AddToCartPageState extends State<AddToCartPage> {
     try {
       await supabase.from('cart').delete().eq('id', id);
 
-      fetchCartItems();
+      await fetchCartItems();
 
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('Item removed from cart'),
         ),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to delete item: $e'),
+        ),
+      );
+    }
+  }
+
+  Future<void> toggleSelectAll(bool value) async {
+    try {
+      final ids = cartItems.map((e) => e.id).toList();
+
+      if (ids.isEmpty) return;
+
+      await supabase
+          .from('cart')
+          .update({'is_selected': value}).inFilter('id', ids);
+
+      setState(() {
+        cartItems = cartItems.map((item) {
+          return CartItemModel(
+            id: item.id,
+            itemName: item.itemName,
+            category: item.category,
+            weight: item.weight,
+            quantity: item.quantity,
+            co2Reduction: item.co2Reduction,
+            isSelected: value,
+            status: item.status,
+          );
+        }).toList();
+      });
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to update selections: $e'),
         ),
       );
     }
@@ -176,6 +254,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
           'quantity': 2,
           'co2_reduction': 75,
           'is_selected': true,
+          'status': 0,
         },
         {
           'user_id': user.id,
@@ -185,6 +264,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
           'quantity': 1,
           'co2_reduction': 175,
           'is_selected': true,
+          'status': 0,
         },
         {
           'user_id': user.id,
@@ -194,11 +274,13 @@ class _AddToCartPageState extends State<AddToCartPage> {
           'quantity': 3,
           'co2_reduction': 50,
           'is_selected': true,
+          'status': 0,
         },
       ]);
 
-      fetchCartItems();
+      await fetchCartItems();
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Failed to add demo data: $e'),
@@ -209,26 +291,23 @@ class _AddToCartPageState extends State<AddToCartPage> {
 
   double get totalWeight {
     double total = 0;
-
-    for (var item in cartItems) {
-      if (item.isSelected) {
-        total += item.weight * item.quantity;
-      }
+    for (var item in selectedItems) {
+      total += item.weight * item.quantity;
     }
-
     return total;
   }
 
   int get totalCo2Reduction {
     int total = 0;
-
-    for (var item in cartItems) {
-      if (item.isSelected) {
-        total += item.co2Reduction * item.quantity;
-      }
+    for (var item in selectedItems) {
+      total += item.co2Reduction * item.quantity;
     }
-
     return total;
+  }
+
+  bool get isAllSelected {
+    if (cartItems.isEmpty) return false;
+    return cartItems.every((item) => item.isSelected);
   }
 
   IconData getItemIcon(String category) {
@@ -531,6 +610,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
                   children: [
                     const Text(
                       'TOTAL CO2 REDUCTION',
+                      textAlign: TextAlign.right,
                       style: TextStyle(
                         fontSize: 12,
                         color: Color(0xFF94A3B8),
@@ -564,12 +644,23 @@ class _AddToCartPageState extends State<AddToCartPage> {
                 ),
               ),
               onPressed: () {
+                if (!hasSelectedItems) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Please select at least one item'),
+                    ),
+                  );
+                  return;
+                }
+
                 Navigator.push(
                   context,
                   MaterialPageRoute(
                     builder: (_) => const SchedulePickupPage(),
                   ),
-                );
+                ).then((_) {
+                  fetchCartItems();
+                });
               },
               icon: const Icon(Icons.local_shipping_outlined),
               label: const Text(
@@ -591,7 +682,13 @@ class _AddToCartPageState extends State<AddToCartPage> {
                   borderRadius: BorderRadius.circular(28),
                 ),
               ),
-              onPressed: () {},
+              onPressed: () {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Drop-off point feature coming soon'),
+                  ),
+                );
+              },
               icon: const Icon(Icons.map_outlined),
               label: const Text(
                 'Find Drop-Off Point',
@@ -607,6 +704,143 @@ class _AddToCartPageState extends State<AddToCartPage> {
     );
   }
 
+  Widget buildHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
+      child: Column(
+        children: [
+          Row(
+            children: [
+              InkWell(
+                onTap: () => Navigator.pop(context),
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF7F8FA),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Icon(Icons.arrow_back_ios_new, size: 18),
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  'Recycle Cart',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: () {
+                  setState(() {
+                    isEditMode = !isEditMode;
+                  });
+                },
+                child: Text(
+                  isEditMode ? 'Done' : 'Edit',
+                  style: const TextStyle(
+                    color: AppColors.primaryGreen,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (cartItems.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                InkWell(
+                  borderRadius: BorderRadius.circular(20),
+                  onTap: () {
+                    toggleSelectAll(!isAllSelected);
+                  },
+                  child: Row(
+                    children: [
+                      Icon(
+                        isAllSelected
+                            ? Icons.check_box
+                            : Icons.check_box_outline_blank,
+                        color: AppColors.primaryGreen,
+                        size: 22,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        isAllSelected ? 'Unselect All' : 'Select All',
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.primaryGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Spacer(),
+                Text(
+                  '${selectedItems.length}/${cartItems.length} selected',
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF64748B),
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget buildEmptyState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.remove_shopping_cart_outlined,
+              size: 72,
+              color: Color(0xFF94A3B8),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Cart is empty',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Add recyclable items into your cart before scheduling a pickup.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 14,
+                color: Color(0xFF64748B),
+              ),
+            ),
+            const SizedBox(height: 18),
+            ElevatedButton(
+              onPressed: addDemoData,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('Add Cart Items'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -614,75 +848,14 @@ class _AddToCartPageState extends State<AddToCartPage> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 10),
-              child: Row(
-                children: [
-                  InkWell(
-                    onTap: () => Navigator.pop(context),
-                    child: Container(
-                      width: 40,
-                      height: 40,
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF7F8FA),
-                        borderRadius: BorderRadius.circular(20),
-                      ),
-                      child: const Icon(Icons.arrow_back_ios_new, size: 18),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Text(
-                      'Recycle Cart',
-                      style: TextStyle(
-                        fontSize: 24,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
-                  GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        isEditMode = !isEditMode;
-                      });
-                    },
-                    child: Text(
-                      isEditMode ? 'Done' : 'Edit',
-                      style: const TextStyle(
-                        color: AppColors.primaryGreen,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            buildHeader(),
             Expanded(
               child: isLoading
                   ? const Center(
                 child: CircularProgressIndicator(),
               )
                   : cartItems.isEmpty
-                  ? Center(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Text(
-                      'Cart is empty',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    ElevatedButton(
-                      onPressed: addDemoData,
-                      child: const Text('Add Cart Items'),
-                    ),
-                  ],
-                ),
-              )
+                  ? buildEmptyState()
                   : ListView.builder(
                 padding: const EdgeInsets.fromLTRB(18, 10, 18, 10),
                 itemCount: cartItems.length,

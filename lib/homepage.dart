@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_colors.dart';
 import 'profilepage.dart';
 import 'addtocartpage.dart';
@@ -19,8 +20,71 @@ class HomePage extends StatefulWidget {
 }
 
 class _HomePageState extends State<HomePage> {
-  void openProfilePage() {
-    Navigator.push(
+  final supabase = Supabase.instance.client;
+
+  String profileImageUrl = '';
+  bool isProfileLoading = true;
+  int cartItemCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    loadProfileImage();
+    loadCartItemCount();
+  }
+
+  Future<void> loadProfileImage() async {
+    try {
+      final user = supabase.auth.currentUser;
+
+      if (user == null) {
+        setState(() {
+          isProfileLoading = false;
+        });
+        return;
+      }
+
+      final profile = await supabase
+          .from('profiles')
+          .select('profile_image_url')
+          .eq('id', user.id)
+          .maybeSingle();
+
+      if (profile != null) {
+        setState(() {
+          profileImageUrl = profile['profile_image_url'] ?? '';
+        });
+      }
+    } catch (e) {
+      debugPrint('Failed to load profile image: $e');
+    } finally {
+      setState(() {
+        isProfileLoading = false;
+      });
+    }
+  }
+
+  Future<void> loadCartItemCount() async {
+    try {
+      final user = supabase.auth.currentUser;
+
+      if (user == null) {
+        return;
+      }
+
+      final response =
+      await supabase.from('cart').select('id').eq('user_id', user.id);
+
+      setState(() {
+        cartItemCount = (response as List).length;
+      });
+    } catch (e) {
+      debugPrint('Failed to load cart item count: $e');
+    }
+  }
+
+  void openProfilePage() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => ProfilePage(
@@ -29,13 +93,118 @@ class _HomePageState extends State<HomePage> {
         ),
       ),
     );
+
+    loadProfileImage();
   }
 
-  void openCartPage() {
-    Navigator.push(
+  void openCartPage() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => const AddToCartPage(),
+      ),
+    );
+
+    loadCartItemCount();
+  }
+
+  void openPickupPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const PickupCenterPage(),
+      ),
+    );
+  }
+
+  void openHistoryPage() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('History page coming soon'),
+      ),
+    );
+  }
+
+  Widget buildProfileAvatar() {
+    if (isProfileLoading) {
+      return Container(
+        width: 44,
+        height: 44,
+        decoration: BoxDecoration(
+          color: const Color(0xFFF1F5F9),
+          borderRadius: BorderRadius.circular(22),
+        ),
+        child: const Padding(
+          padding: EdgeInsets.all(10),
+          child: CircularProgressIndicator(strokeWidth: 2),
+        ),
+      );
+    }
+
+    return Container(
+      width: 44,
+      height: 44,
+      decoration: BoxDecoration(
+        color: const Color(0xFFF1F5F9),
+        borderRadius: BorderRadius.circular(22),
+        image: profileImageUrl.isNotEmpty
+            ? DecorationImage(
+          image: NetworkImage(profileImageUrl),
+          fit: BoxFit.cover,
+        )
+            : null,
+      ),
+      child: profileImageUrl.isEmpty
+          ? const Icon(Icons.person_outline)
+          : null,
+    );
+  }
+
+  Widget buildCartIcon() {
+    return GestureDetector(
+      onTap: openCartPage,
+      child: Stack(
+        children: [
+          Container(
+            width: 44,
+            height: 44,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.05),
+                  blurRadius: 8,
+                  offset: const Offset(0, 3),
+                ),
+              ],
+            ),
+            child: const Icon(Icons.shopping_bag_outlined),
+          ),
+          if (cartItemCount > 0)
+            Positioned(
+              right: 4,
+              top: 2,
+              child: Container(
+                width: 18,
+                height: 18,
+                decoration: const BoxDecoration(
+                  color: Colors.green,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    cartItemCount > 9 ? '9+' : '$cartItemCount',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 9,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -74,60 +243,11 @@ class _HomePageState extends State<HomePage> {
         ),
         Row(
           children: [
-            Stack(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(22),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(0.05),
-                        blurRadius: 8,
-                        offset: const Offset(0, 3),
-                      ),
-                    ],
-                  ),
-                  child: const Icon(Icons.notifications_none),
-                ),
-                Positioned(
-                  right: 4,
-                  top: 2,
-                  child: Container(
-                    width: 18,
-                    height: 18,
-                    decoration: const BoxDecoration(
-                      color: Colors.green,
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Center(
-                      child: Text(
-                        "3",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
+            buildCartIcon(),
             const SizedBox(width: 12),
             GestureDetector(
               onTap: openProfilePage,
-              child: Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF1F5F9),
-                  borderRadius: BorderRadius.circular(22),
-                ),
-                child: const Icon(Icons.person_outline),
-              ),
+              child: buildProfileAvatar(),
             ),
           ],
         ),
@@ -583,16 +703,16 @@ class _HomePageState extends State<HomePage> {
             ),
           ),
           _buildNavItem(
-            icon: Icons.shopping_cart_outlined,
-            label: "Cart",
+            icon: Icons.local_shipping_outlined,
+            label: "Pickups",
             isSelected: false,
-            onTap: openCartPage,
+            onTap: openPickupPage,
           ),
           _buildNavItem(
-            icon: Icons.person_outline,
-            label: "Profile",
+            icon: Icons.history,
+            label: "History",
             isSelected: false,
-            onTap: openProfilePage,
+            onTap: openHistoryPage,
           ),
         ],
       ),

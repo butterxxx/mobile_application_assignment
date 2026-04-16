@@ -106,7 +106,8 @@ class _SignUpPageState extends State<SignUpPage> {
           'email': email,
           'phone': '',
           'address': '',
-          'points': 0,
+          'co2reduction': 0,
+          'profile_image_url': '',
         });
 
         if (!mounted) return;
