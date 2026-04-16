@@ -5,6 +5,7 @@ import 'profilepage.dart';
 import 'scanrecyclepage.dart';
 import 'addtocartpage.dart';
 import 'pickupcenterpage.dart';
+import 'nearby_recycle_map_page.dart';
 
 class HomePage extends StatefulWidget {
   final String fullName;
@@ -124,6 +125,15 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
         content: Text('History page coming soon'),
+      ),
+    );
+  }
+
+  void openStationsPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NearbyRecycleMapPage(),
       ),
     );
   }
@@ -757,6 +767,7 @@ class _HomePageState extends State<HomePage> {
               icon: Icons.location_on_outlined,
               label: "Stations",
               isSelected: false,
+              onTap: openStationsPage,
               scale: scale,
             ),
             GestureDetector(

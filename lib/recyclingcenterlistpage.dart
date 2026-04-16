@@ -1,17 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'locationdetailspage.dart';
 import 'newrecyclepointpage.dart';
 
 class RecyclingCenterListPage extends StatefulWidget {
-  final String? area;
+  final List<Map<String, dynamic>> nearbyPoints;
+  final double? currentLatitude;
+  final double? currentLongitude;
 
   const RecyclingCenterListPage({
     super.key,
-    this.area,
+    required this.nearbyPoints,
+    this.currentLatitude,
+    this.currentLongitude,
   });
 
   @override
@@ -20,12 +23,12 @@ class RecyclingCenterListPage extends StatefulWidget {
 }
 
 class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
-  final _supabase = Supabase.instance.client;
   final ScrollController _scrollController = ScrollController();
 
   bool _isLoading = true;
   bool _isRefreshingLocation = false;
   bool _showOpenOnly = false;
+  bool _showPublicOnly = false;
   bool _showScrollToTopButton = false;
 
   String? _errorMessage;
@@ -37,7 +40,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
   void initState() {
     super.initState();
     _scrollController.addListener(_handleScroll);
-    _loadPage();
+    _prepareLocations();
   }
 
   @override
@@ -65,7 +68,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Future<void> _loadPage() async {
+  Future<void> _prepareLocations() async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
@@ -73,7 +76,27 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
 
     try {
       await _loadCurrentLocation();
-      await _fetchLocations();
+
+      if (_currentPosition == null &&
+          widget.currentLatitude != null &&
+          widget.currentLongitude != null) {
+        _currentPosition = Position(
+          longitude: widget.currentLongitude!,
+          latitude: widget.currentLatitude!,
+          timestamp: DateTime.now(),
+          accuracy: 0,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+          floor: null,
+          isMocked: false,
+        );
+      }
+
+      _applyFiltersAndSort();
     } catch (e) {
       setState(() {
         _errorMessage = 'Failed to load recycling centers: $e';
@@ -94,7 +117,27 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
 
     try {
       await _loadCurrentLocation();
-      await _fetchLocations();
+
+      if (_currentPosition == null &&
+          widget.currentLatitude != null &&
+          widget.currentLongitude != null) {
+        _currentPosition = Position(
+          longitude: widget.currentLongitude!,
+          latitude: widget.currentLatitude!,
+          timestamp: DateTime.now(),
+          accuracy: 0,
+          altitude: 0,
+          altitudeAccuracy: 0,
+          heading: 0,
+          headingAccuracy: 0,
+          speed: 0,
+          speedAccuracy: 0,
+          floor: null,
+          isMocked: false,
+        );
+      }
+
+      _applyFiltersAndSort();
     } catch (e) {
       debugPrint('Refresh location error: $e');
     } finally {
@@ -130,31 +173,29 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Future<void> _fetchLocations() async {
-    dynamic query = _supabase
-        .from('recycling_centers')
-        .select()
-        .eq('is_active', true)
-        .eq('status', 'approved');
-
-    if (widget.area != null && widget.area!.trim().isNotEmpty) {
-      query = query.eq('area', widget.area!.trim());
-    }
-
-    final response = await query;
-    final rawList = List<Map<String, dynamic>>.from(response);
+  void _applyFiltersAndSort() {
+    final rawList = List<Map<String, dynamic>>.from(widget.nearbyPoints);
 
     final mapped = rawList.map((item) {
       final latitude = _getLatitude(item);
       final longitude = _getLongitude(item);
-      final distanceKm = _calculateDistanceKm(latitude, longitude);
 
-      final openTime = (item['open_time'] ?? '').toString();
-      final closeTime = (item['close_time'] ?? '').toString();
-      final closedDays = _toStringList(item['closed_days']);
+      double? distanceKm = (item['distance_km'] is num)
+          ? (item['distance_km'] as num).toDouble()
+          : null;
 
-      final isClosedToday = _isTodayClosed(closedDays);
-      final isOpenNow = !isClosedToday && _isOpenNow(openTime, closeTime);
+      distanceKm ??= _calculateDistanceKm(latitude, longitude);
+
+      bool isOpenNow = item['is_open_now'] == true;
+
+      if (item['is_open_now'] == null) {
+        final openTime = (item['open_time'] ?? '').toString();
+        final closeTime = (item['close_time'] ?? '').toString();
+        final closedDays = _toStringList(item['closed_days']);
+
+        final isClosedToday = _isTodayClosed(closedDays);
+        isOpenNow = !isClosedToday && _isOpenNow(openTime, closeTime);
+      }
 
       return {
         ...item,
@@ -167,42 +208,65 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
       final aDistance = a['distance_km'] as double?;
       final bDistance = b['distance_km'] as double?;
 
-      if (aDistance == null && bDistance == null) return 0;
+      if (aDistance == null && bDistance == null) {
+        final aName = (a['name'] ?? a['point_name'] ?? '')
+            .toString()
+            .toLowerCase()
+            .trim();
+        final bName = (b['name'] ?? b['point_name'] ?? '')
+            .toString()
+            .toLowerCase()
+            .trim();
+        return aName.compareTo(bName);
+      }
+
       if (aDistance == null) return 1;
       if (bDistance == null) return -1;
-      return aDistance.compareTo(bDistance);
+
+      final distanceCompare = aDistance.compareTo(bDistance);
+      if (distanceCompare != 0) return distanceCompare;
+
+      final aName = (a['name'] ?? a['point_name'] ?? '')
+          .toString()
+          .toLowerCase()
+          .trim();
+      final bName = (b['name'] ?? b['point_name'] ?? '')
+          .toString()
+          .toLowerCase()
+          .trim();
+      return aName.compareTo(bName);
     });
 
-    final filtered = _showOpenOnly
-        ? mapped.where((item) => item['is_open_now'] == true).toList()
-        : mapped;
+    final filtered = mapped.where((item) {
+      final isOpen = item['is_open_now'] == true;
+
+      final accessType = (item['access_type'] ??
+          item['accessibility'] ??
+          'public')
+          .toString()
+          .toLowerCase()
+          .trim();
+
+      final isPublic = accessType != 'private';
+
+      if (_showOpenOnly && !_showPublicOnly) {
+        return isOpen;
+      }
+
+      if (!_showOpenOnly && _showPublicOnly) {
+        return isPublic;
+      }
+
+      if (_showOpenOnly && _showPublicOnly) {
+        return isOpen && isPublic;
+      }
+
+      return true;
+    }).toList();
 
     setState(() {
       _locations = filtered;
     });
-  }
-
-  Future<void> _toggleOpenFilter(bool openOnly) async {
-    if (_showOpenOnly == openOnly) return;
-
-    setState(() {
-      _showOpenOnly = openOnly;
-      _isLoading = true;
-    });
-
-    try {
-      await _fetchLocations();
-    } catch (e) {
-      setState(() {
-        _errorMessage = 'Failed to filter recycling centers: $e';
-      });
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
-    }
   }
 
   double? _getLatitude(Map<String, dynamic> item) {
@@ -431,6 +495,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
   String _getTypeTopLabel(String type) {
     switch (type.toLowerCase()) {
       case 'recycle_bin':
+      case 'bin':
         return 'BIN';
       case 'station':
         return 'STATION';
@@ -442,6 +507,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
   String _getSecondLineTypeLabel(String type) {
     switch (type.toLowerCase()) {
       case 'recycle_bin':
+      case 'bin':
         return 'Recycle Bin';
       case 'station':
         return 'Station';
@@ -452,10 +518,6 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
 
   @override
   Widget build(BuildContext context) {
-    final areaTitle = widget.area == null || widget.area!.trim().isEmpty
-        ? 'All Areas'
-        : widget.area!.trim();
-
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
       appBar: AppBar(
@@ -477,7 +539,11 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
               color: Color(0xFF111827),
             ),
           ),
-          onPressed: () => Navigator.pop(context),
+          onPressed: () {
+            if (Navigator.canPop(context)) {
+              Navigator.pop(context);
+            }
+          },
         ),
         title: const Text(
           'Recycle Station',
@@ -501,8 +567,8 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         ],
       ),
       body: RefreshIndicator(
-        onRefresh: _loadPage,
-        child: _buildBody(areaTitle),
+        onRefresh: _prepareLocations,
+        child: _buildBody(),
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
@@ -546,7 +612,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Widget _buildBody(String areaTitle) {
+  Widget _buildBody() {
     if (_isLoading) {
       return const Center(
         child: CircularProgressIndicator(),
@@ -577,7 +643,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
           const SizedBox(height: 20),
           Center(
             child: ElevatedButton(
-              onPressed: _loadPage,
+              onPressed: _prepareLocations,
               child: const Text('Try Again'),
             ),
           ),
@@ -592,17 +658,17 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         padding: const EdgeInsets.all(24),
         children: [
           const SizedBox(height: 8),
-          Text(
-            areaTitle,
-            style: const TextStyle(
+          const Text(
+            'Nearby Recycle Points',
+            style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
               color: Color(0xFF111827),
             ),
           ),
-          const SizedBox(height: 8),
-          _buildFilterRow(),
           const SizedBox(height: 12),
+          _buildFilterRow(),
+          const SizedBox(height: 14),
           const Text(
             '0 Result Found',
             style: TextStyle(
@@ -635,17 +701,17 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        Text(
-          areaTitle,
-          style: const TextStyle(
+        const Text(
+          'Nearby Recycle Points',
+          style: TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
             color: Color(0xFF111827),
           ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         _buildFilterRow(),
-        const SizedBox(height: 10),
+        const SizedBox(height: 14),
         Text(
           '${_locations.length} Result Found',
           style: const TextStyle(
@@ -666,20 +732,47 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
   }
 
   Widget _buildFilterRow() {
-    return Row(
-      children: [
-        _buildFilterChip(
-          label: 'All',
-          selected: !_showOpenOnly,
-          onTap: () => _toggleOpenFilter(false),
-        ),
-        const SizedBox(width: 10),
-        _buildFilterChip(
-          label: 'Open Now',
-          selected: _showOpenOnly,
-          onTap: () => _toggleOpenFilter(true),
-        ),
-      ],
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      child: Row(
+        children: [
+          _buildFilterChip(
+            label: 'All',
+            selected: !_showOpenOnly && !_showPublicOnly,
+            onTap: () {
+              setState(() {
+                _showOpenOnly = false;
+                _showPublicOnly = false;
+              });
+              _applyFiltersAndSort();
+            },
+          ),
+          const SizedBox(width: 10),
+          _buildFilterChip(
+            label: 'Open Now',
+            selected: _showOpenOnly,
+            icon: Icons.access_time_rounded,
+            onTap: () {
+              setState(() {
+                _showOpenOnly = !_showOpenOnly;
+              });
+              _applyFiltersAndSort();
+            },
+          ),
+          const SizedBox(width: 10),
+          _buildFilterChip(
+            label: 'Public',
+            selected: _showPublicOnly,
+            icon: Icons.public,
+            onTap: () {
+              setState(() {
+                _showPublicOnly = !_showPublicOnly;
+              });
+              _applyFiltersAndSort();
+            },
+          ),
+        ],
+      ),
     );
   }
 
@@ -687,27 +780,60 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    IconData? icon,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? const Color(0xFF0E9F6E) : Colors.white,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(
-            color: selected
-                ? const Color(0xFF0E9F6E)
-                : const Color(0xFFD1D5DB),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOut,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          decoration: BoxDecoration(
+            color: selected ? const Color(0xFFE8F7F0) : Colors.white,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+              color: selected
+                  ? const Color(0xFF0E9F6E)
+                  : const Color(0xFFE5E7EB),
+              width: 1.2,
+            ),
+            boxShadow: selected
+                ? const [
+              BoxShadow(
+                color: Color(0x140E9F6E),
+                blurRadius: 10,
+                offset: Offset(0, 3),
+              ),
+            ]
+                : [],
           ),
-        ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w700,
-            color: selected ? Colors.white : const Color(0xFF374151),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (icon != null) ...[
+                Icon(
+                  icon,
+                  size: 16,
+                  color: selected
+                      ? const Color(0xFF0E9F6E)
+                      : const Color(0xFF6B7280),
+                ),
+                const SizedBox(width: 6),
+              ],
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: selected
+                      ? const Color(0xFF0E8A61)
+                      : const Color(0xFF4B5563),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -715,13 +841,29 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
   }
 
   Widget _buildLocationCard(Map<String, dynamic> item) {
-    final name = (item['name'] ?? 'Unknown Location').toString();
-    final address = (item['address'] ?? 'No address available').toString();
-    final type = (item['type'] ?? 'station').toString().toLowerCase();
+    final name =
+    (item['name'] ?? item['point_name'] ?? 'Unknown Location').toString();
+
+    final address =
+    (item['address'] ?? item['location_name'] ?? 'No address available')
+        .toString();
+
+    final type =
+    (item['type'] ?? item['point_type'] ?? 'station').toString().toLowerCase();
+
     final imageUrl = (item['image_url'] ?? '').toString();
+
     final distanceKm = item['distance_km'] as double?;
     final isOpenNow = item['is_open_now'] == true;
-    final materials = _toStringList(item['materials']);
+
+    final materials = _toStringList(item['materials'] ?? item['categories']);
+
+    final accessType = (item['access_type'] ?? item['accessibility'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
+
+    final isBin = type == 'recycle_bin' || type == 'bin';
 
     return InkWell(
       borderRadius: BorderRadius.circular(24),
@@ -774,14 +916,16 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                       _buildTopBadge(
                         label: _getTypeTopLabel(type),
                         color: const Color(0xFF21E84F),
-                        icon: type == 'recycle_bin'
+                        icon: isBin
                             ? Icons.delete_outline
                             : Icons.storefront_outlined,
                       ),
                       const SizedBox(width: 8),
                       _buildTopBadge(
-                        label: 'PUBLIC',
-                        color: const Color(0xFF12733F),
+                        label: accessType == 'private' ? 'PRIVATE' : 'PUBLIC',
+                        color: accessType == 'private'
+                            ? const Color(0xFFE74C3C)
+                            : const Color(0xFF12733F),
                       ),
                       const SizedBox(width: 8),
                       isOpenNow
@@ -831,7 +975,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                           Text(
                             distanceKm == null
                                 ? '-- km'
-                                : '${distanceKm.toStringAsFixed(1)} km',
+                                : '${distanceKm.toStringAsFixed(2)} km',
                             style: const TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w700,
@@ -841,16 +985,6 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                         ],
                       ),
                     ],
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    _getSecondLineTypeLabel(type),
-                    style: const TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: Color(0xFF0F172A),
-                      height: 1.35,
-                    ),
                   ),
                   const SizedBox(height: 10),
                   Text(

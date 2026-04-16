@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 import '../utils/app_colors.dart';
 
 class LocationDetailsPage extends StatefulWidget {
@@ -105,9 +107,14 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     final imageUrl = (widget.location['image_url'] ?? '').toString();
     final address =
     (widget.location['address'] ?? 'No address available').toString();
-    final email = (widget.location['email'] ?? 'recyclehub@gmail.com').toString();
+    final email =
+    (widget.location['email'] ?? 'recyclehub@gmail.com').toString();
     final phone = (widget.location['phone'] ?? '012-3456789').toString();
     final materials = _toStringList(widget.location['materials']);
+    final accessType = (widget.location['access_type'] ?? '')
+        .toString()
+        .toLowerCase()
+        .trim();
 
     final latitude = _toDouble(
       widget.location['latitude'] ?? widget.location['lat'],
@@ -123,13 +130,6 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     final isClosedToday = _isTodayClosed(closedDays);
     final isOpenNow = !isClosedToday && _isOpenNow(openTime, closeTime);
 
-    debugPrint('device now: ${DateTime.now()}');
-    debugPrint('name: ${widget.location['name']}');
-    debugPrint('open_time: ${widget.location['open_time']}');
-    debugPrint('close_time: ${widget.location['close_time']}');
-    debugPrint('closed_days: ${widget.location['closed_days']}');
-    debugPrint('isOpenNow: $isOpenNow');
-
     return Scaffold(
       backgroundColor: Colors.white,
       body: SafeArea(
@@ -142,6 +142,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
                 context,
                 name: name,
                 type: type,
+                accessType: accessType,
                 email: email,
                 phone: phone,
                 materials: materials,
@@ -170,7 +171,8 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
                 borderRadius: BorderRadius.circular(28),
               ),
             ),
-            onPressed: () => _openMaps(latitude, longitude, address),
+            onPressed: () =>
+                _showMapOptionsSheet(latitude, longitude, address),
             child: const Row(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -201,7 +203,11 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
             alignment: Alignment.centerLeft,
             child: InkWell(
               borderRadius: BorderRadius.circular(24),
-              onTap: () => Navigator.pop(context),
+              onTap: () {
+                if (Navigator.canPop(context)) {
+                  Navigator.pop(context);
+                }
+              },
               child: Container(
                 width: 42,
                 height: 42,
@@ -255,6 +261,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
       BuildContext context, {
         required String name,
         required String type,
+        required String accessType,
         required String email,
         required String phone,
         required List<String> materials,
@@ -266,6 +273,8 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
         required List<String> closedDays,
         required bool isOpenNow,
       }) {
+    final isPrivate = accessType == 'private';
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       child: Column(
@@ -308,36 +317,65 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
             ],
           ),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              const Icon(
-                Icons.location_on_outlined,
-                size: 16,
-                color: AppColors.primaryGreen,
-              ),
-              const SizedBox(width: 4),
-              Text(
-                _getDistanceText(),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: Color(0xFF6B7280),
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Text(
-                '•',
-                style: TextStyle(color: Color(0xFF9CA3AF)),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                _getTypeLabel(type),
-                style: const TextStyle(
-                  fontSize: 13,
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.location_on_outlined,
+                  size: 16,
                   color: AppColors.primaryGreen,
-                  fontWeight: FontWeight.w700,
                 ),
-              ),
-            ],
+                const SizedBox(width: 4),
+                Text(
+                  _getDistanceText(),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  '•',
+                  style: TextStyle(color: Color(0xFF9CA3AF)),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                  _getTypeLabel(type),
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: AppColors.primaryGreen,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(width: 6),
+                const Text(
+                  '•',
+                  style: TextStyle(color: Color(0xFF9CA3AF)),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: isPrivate
+                        ? const Color(0xFFFDECEC)
+                        : const Color(0xFFE7F6EE),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    isPrivate ? 'PRIVATE' : 'PUBLIC',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w800,
+                      color: isPrivate
+                          ? const Color(0xFFDC2626)
+                          : const Color(0xFF178A57),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: 18),
           Row(
@@ -443,20 +481,100 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
             ),
           ),
           const SizedBox(height: 16),
-          GestureDetector(
-            onTap: () => _openMaps(latitude, longitude, address),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(18),
-              child: Container(
-                height: 150,
-                width: double.infinity,
-                color: const Color(0xFFE5E7EB),
-                child: const Center(
-                  child: Icon(
-                    Icons.map_outlined,
-                    size: 42,
-                    color: Color(0xFF6B7280),
-                  ),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(18),
+            child: Material(
+              color: Colors.transparent,
+              child: InkWell(
+                onTap: () => _showMapOptionsSheet(latitude, longitude, address),
+                child: Stack(
+                  children: [
+                    SizedBox(
+                      height: 150,
+                      width: double.infinity,
+                      child: (latitude != null && longitude != null)
+                          ? IgnorePointer(
+                        child: FlutterMap(
+                          options: MapOptions(
+                            initialCenter: LatLng(latitude, longitude),
+                            initialZoom: 16,
+                          ),
+                          children: [
+                            TileLayer(
+                              urlTemplate:
+                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                              userAgentPackageName: 'com.example.recyclehub',
+                            ),
+                            MarkerLayer(
+                              markers: [
+                                Marker(
+                                  point: LatLng(latitude, longitude),
+                                  width: 40,
+                                  height: 40,
+                                  child: const Icon(
+                                    Icons.location_pin,
+                                    size: 40,
+                                    color: Color(0xFF0E9F6E),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      )
+                          : Container(
+                        color: const Color(0xFFE5E7EB),
+                        child: const Center(
+                          child: Icon(
+                            Icons.map_outlined,
+                            size: 42,
+                            color: Color(0xFF6B7280),
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    Positioned(
+                      top: 10,
+                      right: 10,
+                      child: IgnorePointer(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.6),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(
+                            children: [
+                              Icon(
+                                Icons.touch_app,
+                                size: 14,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 4),
+                              Text(
+                                'Tap to open',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+
+                    Positioned.fill(
+                      child: Container(
+                        color: Colors.transparent,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -510,6 +628,72 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMapOptionTile({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: const Color(0xFFF9FAFB),
+      borderRadius: BorderRadius.circular(20),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(20),
+        onTap: onTap,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+          child: Row(
+            children: [
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFE8F5EE),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Icon(
+                  icon,
+                  color: const Color(0xFF138A5E),
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF111827),
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      subtitle,
+                      style: const TextStyle(
+                        fontSize: 13,
+                        color: Color(0xFF6B7280),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(
+                Icons.chevron_right_rounded,
+                color: Color(0xFF9CA3AF),
+                size: 24,
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -615,10 +799,10 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
 
     if (isHighlight) {
       color = isClosed
-          ? const Color(0xFFDC2626) // today + closed
-          : AppColors.primaryGreen; // today + open
+          ? const Color(0xFFDC2626)
+          : AppColors.primaryGreen;
     } else {
-      color = const Color(0xFF374151); // not today = always black
+      color = const Color(0xFF374151);
     }
 
     return Row(
@@ -768,12 +952,12 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     return '$openTime - $closeTime';
   }
 
-  Future<void> _openMaps(double? lat, double? lng, String address) async {
+  Future<void> _openGoogleMaps(double? lat, double? lng, String address) async {
     Uri uri;
 
     if (lat != null && lng != null) {
       uri = Uri.parse(
-        'https://www.google.com/maps/search/?api=1&query=$lat,$lng',
+        'https://www.google.com/maps/dir/?api=1&destination=$lat,$lng',
       );
     } else {
       uri = Uri.parse(
@@ -782,6 +966,109 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     }
 
     await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _openWaze(double? lat, double? lng, String address) async {
+    Uri uri;
+
+    if (lat != null && lng != null) {
+      uri = Uri.parse('https://waze.com/ul?ll=$lat,$lng&navigate=yes');
+    } else {
+      uri = Uri.parse(
+        'https://waze.com/ul?q=${Uri.encodeComponent(address)}&navigate=yes',
+      );
+    }
+
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+
+  Future<void> _showMapOptionsSheet(
+      double? lat,
+      double? lng,
+      String address,
+      ) async {
+    await showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(28),
+            ),
+          ),
+          child: SafeArea(
+            top: false,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 42,
+                  height: 5,
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFD1D5DB),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const Text(
+                  'Open with',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w800,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                _buildMapOptionTile(
+                  icon: Icons.map_outlined,
+                  title: 'Google Maps',
+                  subtitle: 'Open route in Google Maps',
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await _openGoogleMaps(lat, lng, address);
+                  },
+                ),
+                const SizedBox(height: 12),
+                _buildMapOptionTile(
+                  icon: Icons.navigation_outlined,
+                  title: 'Waze',
+                  subtitle: 'Open route in Waze',
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await _openWaze(lat, lng, address);
+                  },
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 54,
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.pop(sheetContext),
+                    style: OutlinedButton.styleFrom(
+                      side: const BorderSide(color: Color(0xFFE5E7EB)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Text(
+                      'Cancel',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF374151),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   Future<void> _callPhone(String phone) async {
