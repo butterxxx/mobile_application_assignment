@@ -116,14 +116,14 @@ class _ProfilePageState extends State<ProfilePage> {
       final fileExt = pickedFile.path.split('.').last;
       final filePath = '${user.id}/profile.$fileExt';
 
-      await supabase.storage.from('profile-image').upload(
+      await supabase.storage.from('profile-images').upload(
         filePath,
         file,
         fileOptions: const FileOptions(upsert: true),
       );
 
       final imageUrl =
-      supabase.storage.from('profile-image').getPublicUrl(filePath);
+      supabase.storage.from('profile-images').getPublicUrl(filePath);
 
       await supabase.from('profiles').update({
         'profile_image_url': imageUrl,

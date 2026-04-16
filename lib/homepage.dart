@@ -59,9 +59,11 @@ class _HomePageState extends State<HomePage> {
     } catch (e) {
       debugPrint('Failed to load profile image: $e');
     } finally {
-      setState(() {
-        isProfileLoading = false;
-      });
+      if (mounted) {
+        setState(() {
+          isProfileLoading = false;
+        });
+      }
     }
   }
 
@@ -69,16 +71,16 @@ class _HomePageState extends State<HomePage> {
     try {
       final user = supabase.auth.currentUser;
 
-      if (user == null) {
-        return;
-      }
+      if (user == null) return;
 
       final response =
       await supabase.from('cart').select('id').eq('user_id', user.id);
 
-      setState(() {
-        cartItemCount = (response as List).length;
-      });
+      if (mounted) {
+        setState(() {
+          cartItemCount = (response as List).length;
+        });
+      }
     } catch (e) {
       debugPrint('Failed to load cart item count: $e');
     }
@@ -126,14 +128,16 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget buildProfileAvatar() {
+  Widget buildProfileAvatar(double scale) {
+    final size = 40.0 * scale;
+
     if (isProfileLoading) {
       return Container(
-        width: 44,
-        height: 44,
+        width: size,
+        height: size,
         decoration: BoxDecoration(
           color: const Color(0xFFF1F5F9),
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(size / 2),
         ),
         child: const Padding(
           padding: EdgeInsets.all(10),
@@ -143,11 +147,11 @@ class _HomePageState extends State<HomePage> {
     }
 
     return Container(
-      width: 44,
-      height: 44,
+      width: size,
+      height: size,
       decoration: BoxDecoration(
         color: const Color(0xFFF1F5F9),
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(size / 2),
         image: profileImageUrl.isNotEmpty
             ? DecorationImage(
           image: NetworkImage(profileImageUrl),
@@ -156,39 +160,44 @@ class _HomePageState extends State<HomePage> {
             : null,
       ),
       child: profileImageUrl.isEmpty
-          ? const Icon(Icons.person_outline)
+          ? Icon(Icons.person_outline, size: 20 * scale)
           : null,
     );
   }
 
-  Widget buildCartIcon() {
+  Widget buildCartIcon(double scale) {
+    final size = 40.0 * scale;
+
     return GestureDetector(
       onTap: openCartPage,
       child: Stack(
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               color: Colors.white,
-              borderRadius: BorderRadius.circular(22),
+              borderRadius: BorderRadius.circular(size / 2),
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withOpacity(0.05),
-                  blurRadius: 8,
-                  offset: const Offset(0, 3),
+                  blurRadius: 8 * scale,
+                  offset: Offset(0, 3 * scale),
                 ),
               ],
             ),
-            child: const Icon(Icons.shopping_bag_outlined),
+            child: Icon(
+              Icons.shopping_bag_outlined,
+              size: 20 * scale,
+            ),
           ),
           if (cartItemCount > 0)
             Positioned(
-              right: 4,
+              right: 2,
               top: 2,
               child: Container(
-                width: 18,
-                height: 18,
+                width: 16 * scale,
+                height: 16 * scale,
                 decoration: const BoxDecoration(
                   color: Colors.green,
                   shape: BoxShape.circle,
@@ -196,9 +205,9 @@ class _HomePageState extends State<HomePage> {
                 child: Center(
                   child: Text(
                     cartItemCount > 9 ? '9+' : '$cartItemCount',
-                    style: const TextStyle(
+                    style: TextStyle(
                       color: Colors.white,
-                      fontSize: 9,
+                      fontSize: 8 * scale,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
@@ -210,45 +219,58 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: const [
-                Icon(Icons.eco, color: AppColors.darkGreen, size: 28),
-                SizedBox(width: 4),
-                Text(
-                  "EcoScan",
-                  style: TextStyle(
-                    fontSize: 28,
-                    fontWeight: FontWeight.w800,
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.eco,
                     color: AppColors.darkGreen,
+                    size: rw(24),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              "Welcome back, ${widget.fullName}",
-              style: const TextStyle(
-                fontSize: 14,
-                color: AppColors.textGrey,
-                fontWeight: FontWeight.w600,
+                  SizedBox(width: rw(4)),
+                  Text(
+                    "EcoScan",
+                    style: TextStyle(
+                      fontSize: rf(22),
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.darkGreen,
+                    ),
+                  ),
+                ],
               ),
-            ),
-          ],
+              SizedBox(height: rw(6)),
+              Text(
+                "Welcome back, ${widget.fullName}",
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: rf(13),
+                  color: AppColors.textGrey,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ],
+          ),
         ),
+        SizedBox(width: rw(10)),
         Row(
           children: [
-            buildCartIcon(),
-            const SizedBox(width: 12),
+            buildCartIcon(scale),
+            SizedBox(width: rw(10)),
             GestureDetector(
               onTap: openProfilePage,
-              child: buildProfileAvatar(),
+              child: buildProfileAvatar(scale),
             ),
           ],
         ),
@@ -256,12 +278,15 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildLevelCard() {
+  Widget _buildLevelCard(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.all(rw(16)),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(rw(24)),
         gradient: const LinearGradient(
           colors: [
             Color(0xFF0A7A53),
@@ -273,8 +298,8 @@ class _HomePageState extends State<HomePage> {
         boxShadow: [
           BoxShadow(
             color: Colors.green.withOpacity(0.25),
-            blurRadius: 14,
-            offset: const Offset(0, 8),
+            blurRadius: rw(12),
+            offset: Offset(0, rw(6)),
           ),
         ],
       ),
@@ -283,34 +308,38 @@ class _HomePageState extends State<HomePage> {
         children: [
           Row(
             children: [
-              const Text(
+              Text(
                 "SUSTAINABILITY\nSTATUS",
                 style: TextStyle(
-                  color: Color(0xFF98D7B9),
-                  fontSize: 10,
+                  color: const Color(0xFF98D7B9),
+                  fontSize: rf(9),
                   fontWeight: FontWeight.w700,
                   letterSpacing: 1,
                 ),
               ),
               const Spacer(),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 6,
+                padding: EdgeInsets.symmetric(
+                  horizontal: rw(8),
+                  vertical: rw(5),
                 ),
                 decoration: BoxDecoration(
                   color: Colors.white.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(rw(14)),
                 ),
-                child: const Row(
+                child: Row(
                   children: [
-                    Icon(Icons.emoji_events, color: Colors.amber, size: 16),
-                    SizedBox(width: 4),
+                    Icon(
+                      Icons.emoji_events,
+                      color: Colors.amber,
+                      size: rw(14),
+                    ),
+                    SizedBox(width: rw(4)),
                     Text(
                       "#12 RANK",
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 11,
+                        fontSize: rf(10),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -319,80 +348,81 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          const Text(
+          SizedBox(height: rw(10)),
+          Text(
             "Level 12",
             style: TextStyle(
               color: Colors.white,
-              fontSize: 38,
+              fontSize: rf(30),
               fontWeight: FontWeight.w800,
             ),
           ),
-          const SizedBox(height: 4),
-          const Text(
+          SizedBox(height: rw(4)),
+          Text(
             "850 / 1000 CO2 kg\nsaved",
             style: TextStyle(
-              color: Color(0xFFBDE8D0),
-              fontSize: 13,
+              color: const Color(0xFFBDE8D0),
+              fontSize: rf(12),
               fontWeight: FontWeight.w500,
-              height: 1.4,
+              height: 1.35,
             ),
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: rw(12)),
           Row(
-            children: const [
+            children: [
               Expanded(
                 child: ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(10)),
+                  borderRadius: BorderRadius.all(Radius.circular(rw(10))),
                   child: LinearProgressIndicator(
                     value: 0.85,
-                    minHeight: 8,
-                    backgroundColor: Color(0xFF145A48),
-                    valueColor: AlwaysStoppedAnimation<Color>(
+                    minHeight: rw(8),
+                    backgroundColor: const Color(0xFF145A48),
+                    valueColor: const AlwaysStoppedAnimation<Color>(
                       Color(0xFFD4E157),
                     ),
                   ),
                 ),
               ),
-              SizedBox(width: 10),
+              SizedBox(width: rw(8)),
               Text(
                 "85%",
                 style: TextStyle(
-                  color: Color(0xFFD4E157),
+                  color: const Color(0xFFD4E157),
+                  fontSize: rf(12),
                   fontWeight: FontWeight.w700,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: rw(16)),
           Row(
             children: [
-              const CircleAvatar(
-                radius: 14,
-                backgroundColor: Color(0xFFE2E8F0),
+              CircleAvatar(
+                radius: rw(12),
+                backgroundColor: const Color(0xFFE2E8F0),
               ),
               Transform.translate(
-                offset: const Offset(-8, 0),
-                child: const CircleAvatar(
-                  radius: 14,
-                  backgroundColor: Color(0xFFCBD5E1),
+                offset: Offset(-rw(6), 0),
+                child: CircleAvatar(
+                  radius: rw(12),
+                  backgroundColor: const Color(0xFFCBD5E1),
                 ),
               ),
               Transform.translate(
-                offset: const Offset(-16, 0),
+                offset: Offset(-rw(12), 0),
                 child: Container(
-                  width: 28,
-                  height: 28,
+                  width: rw(24),
+                  height: rw(24),
                   decoration: const BoxDecoration(
                     color: Color(0xFF22C55E),
                     shape: BoxShape.circle,
                   ),
-                  child: const Center(
+                  child: Center(
                     child: Text(
                       "+42",
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 10,
+                        fontSize: rf(8),
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -403,22 +433,28 @@ class _HomePageState extends State<HomePage> {
               GestureDetector(
                 onTap: openCartPage,
                 child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 18,
-                    vertical: 12,
+                  padding: EdgeInsets.symmetric(
+                    horizontal: rw(14),
+                    vertical: rw(10),
                   ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF084C3A),
-                    borderRadius: BorderRadius.circular(22),
+                    borderRadius: BorderRadius.circular(rw(20)),
                   ),
                   child: Row(
-                    children: const [
-                      Icon(Icons.document_scanner, color: Colors.greenAccent),
-                      SizedBox(width: 8),
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.document_scanner,
+                        color: Colors.greenAccent,
+                        size: rw(18),
+                      ),
+                      SizedBox(width: rw(6)),
                       Text(
                         "SCAN ITEM",
                         style: TextStyle(
                           color: Colors.white,
+                          fontSize: rf(12),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
@@ -433,26 +469,37 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildSectionTitle(String title, String actionText) {
+  Widget _buildSectionTitle(
+      String title,
+      String actionText,
+      double scale,
+      ) {
+    double rf(double value) => value * scale;
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        Text(
-          title,
-          style: const TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w800,
-            color: Color(0xFF1E293B),
+        Expanded(
+          child: Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: rf(18),
+              fontWeight: FontWeight.w800,
+              color: const Color(0xFF1E293B),
+            ),
           ),
         ),
-        Text(
-          actionText,
-          style: const TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
-            color: AppColors.primaryGreen,
+        if (actionText.isNotEmpty)
+          Text(
+            actionText,
+            style: TextStyle(
+              fontSize: rf(12),
+              fontWeight: FontWeight.w700,
+              color: AppColors.primaryGreen,
+            ),
           ),
-        ),
       ],
     );
   }
@@ -462,18 +509,22 @@ class _HomePageState extends State<HomePage> {
     required String subtitle,
     required String distance,
     required Color color,
+    required double scale,
   }) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
-      width: 185,
-      margin: const EdgeInsets.only(right: 16),
+      width: rw(230),
+      margin: EdgeInsets.only(right: rw(12)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(rw(18)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 6),
+            blurRadius: rw(8),
+            offset: Offset(0, rw(4)),
           ),
         ],
       ),
@@ -481,70 +532,77 @@ class _HomePageState extends State<HomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            height: 130,
+            height: rw(105),
             decoration: BoxDecoration(
               color: color,
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(22),
+              borderRadius: BorderRadius.vertical(
+                top: Radius.circular(rw(18)),
               ),
             ),
             child: Stack(
               children: [
                 Positioned(
-                  top: 12,
-                  left: 12,
+                  top: rw(10),
+                  left: rw(10),
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
+                    padding: EdgeInsets.symmetric(
+                      horizontal: rw(8),
+                      vertical: rw(5),
                     ),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.85),
-                      borderRadius: BorderRadius.circular(14),
+                      borderRadius: BorderRadius.circular(rw(12)),
                     ),
                     child: Text(
                       distance,
-                      style: const TextStyle(
-                        fontSize: 12,
+                      style: TextStyle(
+                        fontSize: rf(11),
                         fontWeight: FontWeight.w700,
                         color: AppColors.darkGreen,
                       ),
                     ),
                   ),
                 ),
-                const Center(
+                Center(
                   child: Icon(
                     Icons.recycling,
-                    size: 48,
+                    size: rw(40),
                     color: Colors.white,
                   ),
                 ),
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF1E293B),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(rw(12), rw(12), rw(12), rw(12)),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: rf(15),
+                      fontWeight: FontWeight.w700,
+                      color: const Color(0xFF1E293B),
+                      height: 1.2,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: AppColors.textGrey,
-                    height: 1.4,
+                  SizedBox(height: rw(5)),
+                  Text(
+                    subtitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: rf(11),
+                      color: AppColors.textGrey,
+                      height: 1.3,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -557,49 +615,61 @@ class _HomePageState extends State<HomePage> {
     required String title,
     required String subtitle,
     required String trailing,
+    required double scale,
   }) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.all(16),
+      margin: EdgeInsets.only(bottom: rw(12)),
+      padding: EdgeInsets.all(rw(14)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(rw(18)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
-            blurRadius: 8,
-            offset: const Offset(0, 4),
+            blurRadius: rw(8),
+            offset: Offset(0, rw(4)),
           ),
         ],
       ),
       child: Row(
         children: [
           Container(
-            width: 48,
-            height: 48,
+            width: rw(42),
+            height: rw(42),
             decoration: BoxDecoration(
               color: const Color(0xFFE9F8F0),
-              borderRadius: BorderRadius.circular(24),
+              borderRadius: BorderRadius.circular(rw(21)),
             ),
-            child: Icon(icon, color: AppColors.primaryGreen),
+            child: Icon(
+              icon,
+              color: AppColors.primaryGreen,
+              size: rw(20),
+            ),
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: rw(12)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    fontSize: 16,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: rf(14),
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: rw(3)),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    fontSize: 13,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: rf(12),
                     color: AppColors.textGrey,
                     fontWeight: FontWeight.w500,
                   ),
@@ -607,11 +677,12 @@ class _HomePageState extends State<HomePage> {
               ],
             ),
           ),
+          SizedBox(width: rw(8)),
           Text(
             trailing,
-            style: const TextStyle(
-              fontSize: 12,
-              color: Color(0xFF94A3B8),
+            style: TextStyle(
+              fontSize: rf(11),
+              color: const Color(0xFF94A3B8),
               fontWeight: FontWeight.w600,
             ),
           ),
@@ -624,6 +695,7 @@ class _HomePageState extends State<HomePage> {
     required IconData icon,
     required String label,
     required bool isSelected,
+    required double scale,
     VoidCallback? onTap,
   }) {
     return GestureDetector(
@@ -633,18 +705,19 @@ class _HomePageState extends State<HomePage> {
         children: [
           Icon(
             icon,
+            size: 22 * scale,
             color: isSelected
                 ? AppColors.primaryGreen
                 : const Color(0xFF94A3B8),
           ),
-          const SizedBox(height: 4),
+          SizedBox(height: 3 * scale),
           Text(
             label,
             style: TextStyle(
               color: isSelected
                   ? AppColors.primaryGreen
                   : const Color(0xFF94A3B8),
-              fontSize: 11,
+              fontSize: 10 * scale,
               fontWeight: FontWeight.w700,
             ),
           ),
@@ -653,91 +726,106 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildBottomNav() {
+  Widget _buildBottomNav(double scale) {
+    double rw(double value) => value * scale;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+      padding: EdgeInsets.symmetric(horizontal: rw(14), vertical: rw(10)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(rw(24))),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.06),
-            blurRadius: 14,
+            blurRadius: rw(12),
             offset: const Offset(0, -2),
           ),
         ],
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceAround,
-        children: [
-          _buildNavItem(
-            icon: Icons.home,
-            label: "Home",
-            isSelected: true,
-          ),
-          _buildNavItem(
-            icon: Icons.location_on_outlined,
-            label: "Stations",
-            isSelected: false,
-          ),
-          GestureDetector(
-            onTap: openCartPage,
-            child: Container(
-              width: 70,
-              height: 70,
-              decoration: BoxDecoration(
-                color: AppColors.primaryGreen,
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: AppColors.primaryGreen.withOpacity(0.4),
-                    blurRadius: 10,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-              ),
-              child: const Icon(
-                Icons.qr_code_scanner,
-                color: Colors.white,
-                size: 34,
+      child: SafeArea(
+        top: false,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.spaceAround,
+          children: [
+            _buildNavItem(
+              icon: Icons.home,
+              label: "Home",
+              isSelected: true,
+              scale: scale,
+            ),
+            _buildNavItem(
+              icon: Icons.location_on_outlined,
+              label: "Stations",
+              isSelected: false,
+              scale: scale,
+            ),
+            GestureDetector(
+              onTap: openCartPage,
+              child: Container(
+                width: rw(58),
+                height: rw(58),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen,
+                  shape: BoxShape.circle,
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.primaryGreen.withOpacity(0.4),
+                      blurRadius: rw(8),
+                      offset: Offset(0, rw(5)),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  Icons.qr_code_scanner,
+                  color: Colors.white,
+                  size: rw(28),
+                ),
               ),
             ),
-          ),
-          _buildNavItem(
-            icon: Icons.local_shipping_outlined,
-            label: "Pickups",
-            isSelected: false,
-            onTap: openPickupPage,
-          ),
-          _buildNavItem(
-            icon: Icons.history,
-            label: "History",
-            isSelected: false,
-            onTap: openHistoryPage,
-          ),
-        ],
+            _buildNavItem(
+              icon: Icons.local_shipping_outlined,
+              label: "Pickups",
+              isSelected: false,
+              onTap: openPickupPage,
+              scale: scale,
+            ),
+            _buildNavItem(
+              icon: Icons.history,
+              label: "History",
+              isSelected: false,
+              onTap: openHistoryPage,
+              scale: scale,
+            ),
+          ],
+        ),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+
     return Scaffold(
+      resizeToAvoidBottomInset: true,
       backgroundColor: const Color(0xFFF7F9F8),
       body: SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(22, 18, 22, 120),
+          padding: EdgeInsets.fromLTRB(rw(16), rw(14), rw(16), rw(110)),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildTopBar(),
-              const SizedBox(height: 22),
-              _buildLevelCard(),
-              const SizedBox(height: 28),
-              _buildSectionTitle("Nearby Stations", "View Map"),
-              const SizedBox(height: 16),
+              _buildTopBar(scale),
+              SizedBox(height: rw(18)),
+              _buildLevelCard(scale),
+              SizedBox(height: rw(22)),
+              _buildSectionTitle("Nearby Stations", "View Map", scale),
+              SizedBox(height: rw(12)),
               SizedBox(
-                height: 245,
+                height: rw(225),
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: [
@@ -746,42 +834,47 @@ class _HomePageState extends State<HomePage> {
                       subtitle: "Bandar Sri Pinang, George Town, Penang",
                       distance: "0.5 km",
                       color: const Color(0xFF7BC47F),
+                      scale: scale,
                     ),
                     _buildStationCard(
                       title: "Tanjong Bunga Recycling Point",
                       subtitle: "Tanjung Bungah, Penang",
                       distance: "1.2 km",
                       color: const Color(0xFF71A7D8),
+                      scale: scale,
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 24),
-              _buildSectionTitle("Recent Activity", ""),
-              const SizedBox(height: 16),
+              SizedBox(height: rw(20)),
+              _buildSectionTitle("Recent Activity", "", scale),
+              SizedBox(height: rw(12)),
               _buildActivityCard(
                 icon: Icons.recycling,
                 title: "Scanned: Plastic Bottle",
                 subtitle: "+10 Eco Points",
                 trailing: "2h ago",
+                scale: scale,
               ),
               _buildActivityCard(
                 icon: Icons.shopping_cart_outlined,
                 title: "Added items to cart",
                 subtitle: "Ready for pickup scheduling",
                 trailing: "5h ago",
+                scale: scale,
               ),
               _buildActivityCard(
                 icon: Icons.access_time,
                 title: "Pickup scheduled",
                 subtitle: "Tomorrow 3:00 PM",
                 trailing: ">",
+                scale: scale,
               ),
             ],
           ),
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(),
+      bottomNavigationBar: _buildBottomNav(scale),
     );
   }
 }
