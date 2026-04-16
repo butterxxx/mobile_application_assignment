@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 //import 'loginpage.dart';
-import 'newrecyclepointpage.dart';
+import 'recyclingcenterlistpage.dart';
 
 const String supabaseUrl = 'https://cdtfjhiibyamltedncwt.supabase.co';
 const String supabaseAnonKey = 'sb_publishable_g3jc_MaKgmYBpt2pCngCtg_V63xQ_ui';
@@ -30,7 +30,7 @@ class MyApp extends StatelessWidget {
         useMaterial3: true,
       ),
       //home: const LoginPage(),
-        home: const NewRecyclePointPage(),
+        home: const RecyclingCenterListPage(),
     );
   }
 }
