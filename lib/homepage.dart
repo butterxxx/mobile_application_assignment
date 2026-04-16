@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_colors.dart';
 import 'profilepage.dart';
+import 'scanrecyclepage.dart';
 import 'addtocartpage.dart';
 import 'pickupcenterpage.dart';
 
@@ -101,7 +102,7 @@ class _HomePageState extends State<HomePage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const AddToCartPage(),
+        builder: (_) => const ScanRecyclePage(),
       ),
     );
 
