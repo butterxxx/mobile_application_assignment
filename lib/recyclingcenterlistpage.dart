@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -33,6 +34,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
 
   String? _errorMessage;
   Position? _currentPosition;
+  String _areaName = 'Your Area';
 
   List<Map<String, dynamic>> _locations = [];
 
@@ -96,6 +98,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         );
       }
 
+      await _getAreaName();
       _applyFiltersAndSort();
     } catch (e) {
       setState(() {
@@ -137,6 +140,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         );
       }
 
+      await _getAreaName();
       _applyFiltersAndSort();
     } catch (e) {
       debugPrint('Refresh location error: $e');
@@ -171,6 +175,65 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     _currentPosition = await Geolocator.getCurrentPosition(
       desiredAccuracy: LocationAccuracy.high,
     );
+  }
+
+  Future<void> _getAreaName() async {
+    if (_currentPosition == null) {
+      if (mounted) {
+        setState(() {
+          _areaName = 'Your Area';
+        });
+      }
+      return;
+    }
+
+    try {
+      final placemarks = await placemarkFromCoordinates(
+        _currentPosition!.latitude,
+        _currentPosition!.longitude,
+      );
+
+      if (placemarks.isEmpty) {
+        if (mounted) {
+          setState(() {
+            _areaName = 'Your Area';
+          });
+        }
+        return;
+      }
+
+      final place = placemarks.first;
+
+      final candidates = [
+        place.subLocality,
+        place.locality,
+        place.subAdministrativeArea,
+        place.administrativeArea,
+      ];
+
+      String finalArea = 'Your Area';
+
+      for (final value in candidates) {
+        final text = value?.trim();
+        if (text != null && text.isNotEmpty) {
+          finalArea = text;
+          break;
+        }
+      }
+
+      if (mounted) {
+        setState(() {
+          _areaName = finalArea;
+        });
+      }
+    } catch (e) {
+      debugPrint('Area detect error: $e');
+      if (mounted) {
+        setState(() {
+          _areaName = 'Your Area';
+        });
+      }
+    }
   }
 
   void _applyFiltersAndSort() {
@@ -504,18 +567,6 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     }
   }
 
-  String _getSecondLineTypeLabel(String type) {
-    switch (type.toLowerCase()) {
-      case 'recycle_bin':
-      case 'bin':
-        return 'Recycle Bin';
-      case 'station':
-        return 'Station';
-      default:
-        return 'Recycle Point';
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -553,18 +604,6 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
             fontSize: 18,
           ),
         ),
-        actions: [
-          IconButton(
-            onPressed: _isRefreshingLocation ? null : _refreshLocationAndResort,
-            icon: _isRefreshingLocation
-                ? const SizedBox(
-              width: 20,
-              height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-                : const SizedBox.shrink(),
-          ),
-        ],
       ),
       body: RefreshIndicator(
         onRefresh: _prepareLocations,
@@ -658,9 +697,9 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         padding: const EdgeInsets.all(24),
         children: [
           const SizedBox(height: 8),
-          const Text(
-            'Nearby Recycle Points',
-            style: TextStyle(
+          Text(
+            'Nearby in $_areaName',
+            style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
               color: Color(0xFF111827),
@@ -701,9 +740,9 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
       children: [
-        const Text(
-          'Nearby Recycle Points',
-          style: TextStyle(
+        Text(
+          'Nearby in $_areaName',
+          style: const TextStyle(
             fontSize: 18,
             fontWeight: FontWeight.w800,
             color: Color(0xFF111827),

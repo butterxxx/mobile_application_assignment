@@ -24,7 +24,8 @@ class NearbyRecycleMapPage extends StatefulWidget {
   State<NearbyRecycleMapPage> createState() => _NearbyRecycleMapPageState();
 }
 
-class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
+class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
+    with SingleTickerProviderStateMixin {
   final SupabaseClient _supabase = Supabase.instance.client;
   final MapController _mapController = MapController();
   final TextEditingController _searchController = TextEditingController();
@@ -42,25 +43,45 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
   List<Map<String, dynamic>> _searchResults = [];
   List<String> _recentSearches = [];
 
-  Map<String, dynamic>? _nearestPoint;
+  Map<String, dynamic>? _selectedPoint;
 
-  String _selectedLocationType = 'all'; // all / station / bin
-  String _selectedAccessibility = 'all'; // all / public / private
+  String _selectedLocationType = 'all';
+  String _selectedAccessibility = 'all';
   final Set<String> _selectedCategories = {};
 
   RecycleMapStyle _selectedMapStyle = RecycleMapStyle.street;
 
   Timer? _searchDebounce;
 
+  late AnimationController _pulseController;
+  late Animation<double> _pulseAnimation;
+
   @override
   void initState() {
     super.initState();
+
+    _pulseController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1100),
+    )..repeat(reverse: true);
+
+    _pulseAnimation = Tween<double>(
+      begin: 0.85,
+      end: 1.2,
+    ).animate(
+      CurvedAnimation(
+        parent: _pulseController,
+        curve: Curves.easeInOut,
+      ),
+    );
+
     _searchController.addListener(_onSearchChanged);
     _initPage();
   }
 
   @override
   void dispose() {
+    _pulseController.dispose();
     _searchDebounce?.cancel();
     _searchController.removeListener(_onSearchChanged);
     _searchController.dispose();
@@ -235,7 +256,12 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     });
 
     _nearbyPoints = filtered;
-    _nearestPoint = filtered.isNotEmpty ? filtered.first : null;
+
+    if (_selectedPoint != null) {
+      final selectedId = _selectedPoint!['id'];
+      final match = filtered.where((e) => e['id'] == selectedId).toList();
+      _selectedPoint = match.isNotEmpty ? match.first : null;
+    }
 
     _runSearch();
 
@@ -263,9 +289,8 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     }
 
     final results = _nearbyPoints.where((item) {
-      final name = (item['name'] ?? item['point_name'] ?? '')
-          .toString()
-          .toLowerCase();
+      final name =
+      (item['name'] ?? item['point_name'] ?? '').toString().toLowerCase();
       return name.contains(keyword);
     }).toList();
 
@@ -300,7 +325,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
 
       if (!mounted) return;
       setState(() {
-        _nearestPoint = point;
+        _selectedPoint = point;
         _isSearching = false;
       });
     }
@@ -321,6 +346,19 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
       LatLng(_currentPosition!.latitude, _currentPosition!.longitude),
       15,
     );
+  }
+
+  void _showNearestPoint() {
+    if (_nearbyPoints.isEmpty) {
+      _showSnackBar('No nearby recycle point found.');
+      return;
+    }
+
+    final point = _nearbyPoints.first;
+    setState(() {
+      _selectedPoint = point;
+    });
+    _focusPoint(point);
   }
 
   Future<void> _openGoogleMaps(double? lat, double? lng) async {
@@ -452,13 +490,13 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     );
   }
 
-  void _openNearestDetails() {
-    if (_nearestPoint == null) return;
+  void _openSelectedDetails() {
+    if (_selectedPoint == null) return;
 
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => LocationDetailsPage(location: _nearestPoint!),
+        builder: (_) => LocationDetailsPage(location: _selectedPoint!),
       ),
     );
   }
@@ -606,17 +644,6 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     }
   }
 
-  String _currentMapStyleLabel() {
-    switch (_selectedMapStyle) {
-      case RecycleMapStyle.street:
-        return 'Street';
-      case RecycleMapStyle.light:
-        return 'Light';
-      case RecycleMapStyle.dark:
-        return 'Dark';
-    }
-  }
-
   void _showMapStyleSheet() {
     showModalBottomSheet(
       context: context,
@@ -645,7 +672,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                 const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Map Style',
+                    'Map Type',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w800,
@@ -654,9 +681,10 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                   ),
                 ),
                 const SizedBox(height: 16),
-                _buildMapStyleTile(
-                  title: 'Street',
-                  subtitle: 'Colorful street map',
+                _buildGoogleMapStyleTile(
+                  icon: Icons.map_outlined,
+                  title: 'Default',
+                  subtitle: 'Normal street map',
                   selected: _selectedMapStyle == RecycleMapStyle.street,
                   onTap: () {
                     setState(() {
@@ -666,9 +694,10 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                   },
                 ),
                 const SizedBox(height: 10),
-                _buildMapStyleTile(
+                _buildGoogleMapStyleTile(
+                  icon: Icons.wb_sunny_outlined,
                   title: 'Light',
-                  subtitle: 'Clean light map',
+                  subtitle: 'Clean bright style',
                   selected: _selectedMapStyle == RecycleMapStyle.light,
                   onTap: () {
                     setState(() {
@@ -678,7 +707,8 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                   },
                 ),
                 const SizedBox(height: 10),
-                _buildMapStyleTile(
+                _buildGoogleMapStyleTile(
+                  icon: Icons.dark_mode_outlined,
                   title: 'Dark',
                   subtitle: 'Dark mode map',
                   selected: _selectedMapStyle == RecycleMapStyle.dark,
@@ -693,7 +723,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                 const Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
-                    'Satellite imagery can be added later if you use a provider key.',
+                    'Satellite style needs another map provider key later.',
                     style: TextStyle(
                       fontSize: 12,
                       color: Color(0xFF6B7280),
@@ -715,8 +745,8 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     if (_currentPosition != null) {
       markers.add(
         Marker(
-          width: 28,
-          height: 28,
+          width: 26,
+          height: 26,
           point: LatLng(
             _currentPosition!.latitude,
             _currentPosition!.longitude,
@@ -726,11 +756,18 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
               color: Colors.blueAccent,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 2),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x22000000),
+                  blurRadius: 6,
+                  offset: Offset(0, 2),
+                ),
+              ],
             ),
             child: const Icon(
               Icons.my_location,
               color: Colors.white,
-              size: 14,
+              size: 13,
             ),
           ),
         ),
@@ -742,7 +779,8 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
       final lng = _getLongitude(item);
       if (lat == null || lng == null) continue;
 
-      final accessType = (item['access_type'] ?? item['accessibility'] ?? 'public')
+      final accessType =
+      (item['access_type'] ?? item['accessibility'] ?? 'public')
           .toString()
           .toLowerCase()
           .trim();
@@ -753,18 +791,18 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
 
       markers.add(
         Marker(
-          width: 30,
-          height: 38,
+          width: 24,
+          height: 30,
           point: LatLng(lat, lng),
           child: GestureDetector(
             onTap: () {
               setState(() {
-                _nearestPoint = item;
+                _selectedPoint = item;
               });
             },
             child: Icon(
               Icons.location_on,
-              size: 30,
+              size: 24,
               color: markerColor,
             ),
           ),
@@ -1180,7 +1218,8 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     );
   }
 
-  Widget _buildMapStyleTile({
+  Widget _buildGoogleMapStyleTile({
+    required IconData icon,
     required String title,
     required String subtitle,
     required bool selected,
@@ -1196,9 +1235,14 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
           child: Row(
             children: [
-              Icon(
-                selected ? Icons.radio_button_checked : Icons.radio_button_off,
-                color: const Color(0xFF0E9F6E),
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: const Color(0xFF0E9F6E)),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -1224,6 +1268,12 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                   ],
                 ),
               ),
+              Icon(
+                selected ? Icons.check_circle : Icons.circle_outlined,
+                color: selected
+                    ? const Color(0xFF0E9F6E)
+                    : const Color(0xFF9CA3AF),
+              ),
             ],
           ),
         ),
@@ -1231,34 +1281,86 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     );
   }
 
-  Widget _buildNearestCard() {
-    final point = _nearestPoint;
-
-    if (point == null) {
-      return Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          boxShadow: const [
-            BoxShadow(
-              color: Color(0x14000000),
-              blurRadius: 12,
-              offset: Offset(0, 6),
+  Widget _buildStatusIndicator(bool isOpenNow) {
+    if (isOpenNow) {
+      return Flexible(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AnimatedBuilder(
+              animation: _pulseAnimation,
+              builder: (context, child) {
+                return Transform.scale(
+                  scale: _pulseAnimation.value,
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF09A66D),
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(width: 5),
+            const Flexible(
+              child: Text(
+                'Open',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Color(0xFF09A66D),
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
             ),
           ],
-        ),
-        child: const Text(
-          'No nearby recycle point found within 10km.',
-          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         ),
       );
     }
 
+    return Flexible(
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: const BoxDecoration(
+              color: Colors.red,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 5),
+          const Flexible(
+            child: Text(
+              'Closed',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                color: Colors.red,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectedPointCard() {
+    final point = _selectedPoint;
+
+    if (point == null) {
+      return const SizedBox.shrink();
+    }
+
     final name =
     (point['name'] ?? point['point_name'] ?? 'Unknown Location').toString();
-    final type =
-    (point['type'] ?? point['point_type'] ?? 'station').toString();
+    final type = (point['type'] ?? point['point_type'] ?? 'station').toString();
     final distanceKm = point['distance_km'] as double?;
     final imageUrl = (point['image_url'] ?? '').toString();
     final accessType = (point['access_type'] ?? point['accessibility'] ?? '')
@@ -1267,11 +1369,10 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
         .trim();
     final isOpenNow = point['is_open_now'] == true;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(22),
-      onTap: _openNearestDetails,
+    return SafeArea(
+      top: false,
       child: Container(
-        padding: const EdgeInsets.all(14),
+        padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
           color: Colors.white,
           borderRadius: BorderRadius.circular(22),
@@ -1283,116 +1384,179 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
             ),
           ],
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(16),
-              child: imageUrl.isNotEmpty
-                  ? Image.network(
-                imageUrl,
-                width: 92,
-                height: 92,
-                fit: BoxFit.cover,
-                errorBuilder: (_, __, ___) => _imagePlaceholder(),
-              )
-                  : _imagePlaceholder(),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: SizedBox(
-                height: 92,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFE8F7F0),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Text(
-                            _getTypeLabel(type).toUpperCase(),
-                            style: const TextStyle(
-                              color: Color(0xFF138A5E),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: imageUrl.isNotEmpty
+                      ? Image.network(
+                    imageUrl,
+                    width: 64,
+                    height: 64,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        _imagePlaceholderSmall(),
+                  )
+                      : _imagePlaceholderSmall(),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
                         ),
-                        if (accessType == 'private') ...[
-                          const SizedBox(width: 6),
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 4,
+                              horizontal: 8,
+                              vertical: 3,
                             ),
                             decoration: BoxDecoration(
-                              color: const Color(0xFFFFE2E2),
+                              color: const Color(0xFFE8F7F0),
                               borderRadius: BorderRadius.circular(8),
                             ),
-                            child: const Text(
-                              'PRIVATE',
-                              style: TextStyle(
-                                color: Color(0xFFD15B5B),
-                                fontSize: 10,
+                            child: Text(
+                              _getTypeLabel(type).toUpperCase(),
+                              style: const TextStyle(
+                                color: Color(0xFF138A5E),
+                                fontSize: 9,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
+                          if (accessType == 'private')
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFFFE2E2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: const Text(
+                                'PRIVATE',
+                                style: TextStyle(
+                                  color: Color(0xFFD15B5B),
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
                         ],
-                      ],
-                    ),
-                    const Spacer(),
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.location_on_outlined,
-                          size: 16,
-                          color: Colors.grey,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          distanceKm == null
-                              ? '-- km away'
-                              : '${distanceKm.toStringAsFixed(1)} km away',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Colors.black54,
-                            fontWeight: FontWeight.w600,
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_outlined,
+                            size: 14,
+                            color: Colors.grey,
                           ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              distanceKm == null
+                                  ? '-- km away'
+                                  : '${distanceKm.toStringAsFixed(1)} km away',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.black54,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          _buildStatusIndicator(isOpenNow),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 40,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFFE8ECEF),
+                        foregroundColor: Colors.black87,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
                         ),
-                        const Spacer(),
-                        Text(
-                          isOpenNow ? 'Open' : 'Closed',
+                      ),
+                      onPressed: _openSelectedDetails,
+                      child: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'More Details',
                           style: TextStyle(
                             fontSize: 13,
-                            color: isOpenNow
-                                ? const Color(0xFF09A66D)
-                                : Colors.red,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                      ],
+                      ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 40,
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF09A66D),
+                        foregroundColor: Colors.white,
+                        elevation: 0,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(24),
+                        ),
+                      ),
+                      onPressed: () => _showMapOptionsSheet(point),
+                      icon: const Icon(
+                        Icons.navigation_outlined,
+                        size: 15,
+                      ),
+                      label: const FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          'Directions',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ],
         ),
@@ -1400,10 +1564,10 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     );
   }
 
-  Widget _imagePlaceholder() {
+  Widget _imagePlaceholderSmall() {
     return Container(
-      width: 92,
-      height: 92,
+      width: 64,
+      height: 64,
       color: const Color(0xFFE8ECEF),
       child: const Icon(Icons.image_outlined, color: Colors.grey),
     );
@@ -1532,7 +1696,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
                           textInputAction: TextInputAction.search,
                           onSubmitted: _submitSearchKeyword,
                           decoration: const InputDecoration(
-                            hintText: 'Search recycle station',
+                            hintText: 'Search recycle station...',
                             border: InputBorder.none,
                             isCollapsed: true,
                           ),
@@ -1570,21 +1734,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
               const SizedBox(width: 10),
               _simpleActionChip(
                 label: 'Nearest',
-                onTap: () {
-                  if (_nearbyPoints.isNotEmpty) {
-                    final point = _nearbyPoints.first;
-                    setState(() {
-                      _nearestPoint = point;
-                    });
-                    _focusPoint(point);
-                  }
-                },
-              ),
-              const SizedBox(width: 10),
-              _simpleActionChip(
-                label: _currentMapStyleLabel(),
-                icon: Icons.layers_outlined,
-                onTap: _showMapStyleSheet,
+                onTap: _showNearestPoint,
               ),
             ],
           ),
@@ -1707,6 +1857,50 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
     );
   }
 
+  Widget _buildRightFloatingControls(bool shouldHideBottomContent) {
+    return Positioned(
+      right: 16,
+      bottom: shouldHideBottomContent
+          ? 24
+          : (_selectedPoint != null ? 230 : 120),
+      child: Column(
+        children: [
+          _mapFloatingButton(
+            icon: Icons.layers_outlined,
+            onTap: _showMapStyleSheet,
+          ),
+          const SizedBox(height: 12),
+          _mapFloatingButton(
+            icon: Icons.my_location,
+            onTap: _moveToCurrentLocation,
+          ),
+          const SizedBox(height: 12),
+          _mapFloatingButton(
+            icon: Icons.add,
+            onTap: () {
+              final currentZoom = _mapController.camera.zoom;
+              _mapController.move(
+                _mapController.camera.center,
+                currentZoom + 1,
+              );
+            },
+          ),
+          const SizedBox(height: 8),
+          _mapFloatingButton(
+            icon: Icons.remove,
+            onTap: () {
+              final currentZoom = _mapController.camera.zoom;
+              _mapController.move(
+                _mapController.camera.center,
+                currentZoom - 1,
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final initialCenter = _currentPosition == null
@@ -1750,108 +1944,13 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage> {
           ),
           _buildTopControls(),
           _buildSearchSuggestionPanel(),
-          Positioned(
-            right: 16,
-            bottom: shouldHideBottomContent ? 24 : 250,
-            child: Column(
-              children: [
-                _mapFloatingButton(
-                  icon: Icons.my_location,
-                  onTap: _moveToCurrentLocation,
-                ),
-                const SizedBox(height: 12),
-                _mapFloatingButton(
-                  icon: Icons.add,
-                  onTap: () {
-                    final currentZoom = _mapController.camera.zoom;
-                    _mapController.move(
-                      _mapController.camera.center,
-                      currentZoom + 1,
-                    );
-                  },
-                ),
-                const SizedBox(height: 8),
-                _mapFloatingButton(
-                  icon: Icons.remove,
-                  onTap: () {
-                    final currentZoom = _mapController.camera.zoom;
-                    _mapController.move(
-                      _mapController.camera.center,
-                      currentZoom - 1,
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-          if (!shouldHideBottomContent)
+          _buildRightFloatingControls(shouldHideBottomContent),
+          if (!shouldHideBottomContent && _selectedPoint != null)
             Positioned(
               left: 14,
               right: 14,
               bottom: 74,
-              child: Column(
-                children: [
-                  _buildNearestCard(),
-                  const SizedBox(height: 14),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: SizedBox(
-                          height: 50,
-                          child: ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFFE8ECEF),
-                              foregroundColor: Colors.black87,
-                              elevation: 2,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(26),
-                              ),
-                            ),
-                            onPressed: _openNearestDetails,
-                            child: const Text(
-                              'More Details',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: SizedBox(
-                          height: 50,
-                          child: ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF09A66D),
-                              foregroundColor: Colors.white,
-                              elevation: 3,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(26),
-                              ),
-                            ),
-                            onPressed: _nearestPoint == null
-                                ? null
-                                : () => _showMapOptionsSheet(_nearestPoint!),
-                            icon: const Icon(
-                              Icons.navigation_outlined,
-                              size: 18,
-                            ),
-                            label: const Text(
-                              'Directions',
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
+              child: _buildSelectedPointCard(),
             ),
           if (!shouldHideBottomContent)
             Positioned(
