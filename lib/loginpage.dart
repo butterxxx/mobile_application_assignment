@@ -4,6 +4,7 @@ import '../utils/app_colors.dart';
 import '../widgets/custom_text_field.dart';
 import 'signuppage.dart';
 import 'homepage.dart';
+import 'collectorhomepage.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -76,21 +77,43 @@ class _LoginPageState extends State<LoginPage>
 
         if (!mounted) return;
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Login successful'),
-          ),
-        );
+        final String role =
+        (profile?['role'] ?? 'user').toString().trim().toLowerCase();
 
-        Navigator.pushReplacement(
-          context,
-          MaterialPageRoute(
-            builder: (_) => HomePage(
-              fullName: profile?['full_name'] ?? 'User',
-              email: profile?['email'] ?? user.email ?? '',
+        final String fullName = (profile?['full_name'] ?? 'User').toString();
+        final String userEmail = (profile?['email'] ?? user.email ?? '').toString();
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              role == 'collector'
+                  ? 'Collector login successful'
+                  : 'Login successful',
             ),
           ),
         );
+
+        if (role == 'collector') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => CollectorHomePage(
+                fullName: fullName,
+                email: userEmail,
+              ),
+            ),
+          );
+        } else {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => HomePage(
+                fullName: fullName,
+                email: userEmail,
+              ),
+            ),
+          );
+        }
       }
     } on AuthException catch (e) {
       if (!mounted) return;
@@ -361,9 +384,9 @@ class _LoginPageState extends State<LoginPage>
             child: Container(
               width: 150,
               height: 150,
-              decoration: BoxDecoration(
+              decoration: const BoxDecoration(
                 shape: BoxShape.circle,
-                color: const Color(0xFFF4FBF7),
+                color: Color(0xFFF4FBF7),
               ),
             ),
           ),
