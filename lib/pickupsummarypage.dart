@@ -11,7 +11,9 @@ class PickupSummaryPage extends StatefulWidget {
   final String timeSlot;
   final String proofPhotoUrl;
   final double totalWeight;
-  final int totalCo2Reduction;
+  final double totalCo2Reduction;
+  final double latitude;
+  final double longitude;
 
   const PickupSummaryPage({
     super.key,
@@ -22,6 +24,8 @@ class PickupSummaryPage extends StatefulWidget {
     required this.proofPhotoUrl,
     required this.totalWeight,
     required this.totalCo2Reduction,
+    required this.latitude,
+    required this.longitude,
   });
 
   @override
@@ -67,6 +71,8 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
         widget.proofPhotoUrl.trim().isEmpty ? null : widget.proofPhotoUrl,
         'total_weight': widget.totalWeight,
         'total_co2_reduction': widget.totalCo2Reduction,
+        'latitude': widget.latitude,
+        'longitude': widget.longitude,
       })
           .select()
           .single();
@@ -76,7 +82,7 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
       final itemsToInsert = widget.selectedItems.map((item) {
         return {
           'pickup_id': pickupId,
-          'cart_id': item['id'],
+          'cart_id': item['cart_id'],
           'item_name': item['item_name'],
           'category': item['category'],
           'quantity': item['quantity'] ?? 1,
@@ -88,7 +94,7 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
       await supabase.from('pickup_items').insert(itemsToInsert);
 
       final selectedCartIds = widget.selectedItems
-          .map((item) => item['id'])
+          .map((item) => item['cart_id'])
           .where((id) => id != null)
           .toList();
 
@@ -96,7 +102,7 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
         await supabase
             .from('cart')
             .update({'status': 1})
-            .inFilter('id', selectedCartIds);
+            .inFilter('cart_id', selectedCartIds);
       }
 
       if (!mounted) return;
@@ -183,48 +189,100 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
     return const Color(0xFFF0FDF4);
   }
 
-  Widget buildItem(Map<String, dynamic> item) {
-    final category = (item['category'] ?? '').toString();
-    final quantity = (item['quantity'] ?? 1).toInt();
-    final weight = (item['weight'] ?? 0).toDouble() * quantity;
+  Widget buildItemLeading(Map<String, dynamic> item, double scale) {
+    double rw(double value) => value * scale;
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 18),
-      child: Row(
-        children: [
-          Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: getItemBgColor(category),
-              shape: BoxShape.circle,
-            ),
+    final String category = (item['category'] ?? '').toString();
+    final String imageUrl = (item['image_url'] ?? '').toString().trim();
+
+    return Container(
+      width: rw(44),
+      height: rw(44),
+      decoration: BoxDecoration(
+        color: getItemBgColor(category),
+        borderRadius: BorderRadius.circular(rw(14)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: imageUrl.isNotEmpty
+          ? Image.network(
+        imageUrl,
+        fit: BoxFit.cover,
+        errorBuilder: (_, __, ___) {
+          return Center(
             child: Icon(
               getItemIcon(category),
               color: getItemIconColor(category),
-              size: 22,
+              size: rw(22),
             ),
-          ),
-          const SizedBox(width: 14),
+          );
+        },
+        loadingBuilder: (context, child, progress) {
+          if (progress == null) return child;
+          return Center(
+            child: SizedBox(
+              width: rw(16),
+              height: rw(16),
+              child: const CircularProgressIndicator(strokeWidth: 2),
+            ),
+          );
+        },
+      )
+          : Center(
+        child: Icon(
+          getItemIcon(category),
+          color: getItemIconColor(category),
+          size: rw(22),
+        ),
+      ),
+    );
+  }
+
+  Widget buildItem(Map<String, dynamic> item, double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    final category = (item['category'] ?? '').toString();
+    final quantity = (item['quantity'] ?? 1).toInt();
+    final weight = (item['weight'] ?? 0).toDouble() * quantity;
+    final itemCo2 =
+        (item['co2_reduction'] ?? 0).toDouble() * quantity;
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: rw(14)),
+      child: Row(
+        children: [
+          buildItemLeading(item, scale),
+          SizedBox(width: rw(12)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  item['item_name'] ?? '',
-                  style: const TextStyle(
-                    fontSize: 16,
+                  (item['item_name'] ?? '').toString(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: rf(14),
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F2937),
+                    color: const Color(0xFF1F2937),
                   ),
                 ),
-                const SizedBox(height: 3),
+                SizedBox(height: rw(3)),
                 Text(
-                  'approx. ${weight.toStringAsFixed(1)}kg',
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: Color(0xFF9CA3AF),
+                  'approx. ${weight.toStringAsFixed(1)} kg',
+                  style: TextStyle(
+                    fontSize: rf(11),
+                    color: const Color(0xFF9CA3AF),
                     fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(height: rw(3)),
+                Text(
+                  '+${itemCo2.toStringAsFixed(2)} CO₂',
+                  style: TextStyle(
+                    fontSize: rf(11),
+                    color: AppColors.primaryGreen,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ],
@@ -232,10 +290,10 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
           ),
           Text(
             'x$quantity',
-            style: const TextStyle(
-              fontSize: 15,
+            style: TextStyle(
+              fontSize: rf(13),
               fontWeight: FontWeight.w800,
-              color: Color(0xFF1F2937),
+              color: const Color(0xFF1F2937),
             ),
           ),
         ],
@@ -243,65 +301,71 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
     );
   }
 
-  Widget buildSelectedItemsCard() {
+  Widget buildSelectedItemsCard(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(rw(22)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 16,
-            offset: const Offset(0, 6),
+            color: Colors.black.withOpacity(0.06),
+            blurRadius: rw(14),
+            offset: Offset(0, rw(5)),
           ),
         ],
       ),
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 8),
+            padding: EdgeInsets.fromLTRB(rw(16), rw(16), rw(16), rw(6)),
             child: Column(
               children: [
                 Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.hub_outlined,
-                      color: Color(0xFF22C55E),
-                      size: 20,
+                      color: const Color(0xFF22C55E),
+                      size: rw(18),
                     ),
-                    const SizedBox(width: 8),
-                    const Expanded(
+                    SizedBox(width: rw(8)),
+                    Expanded(
                       child: Text(
                         'Selected Items',
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: rf(14),
                           fontWeight: FontWeight.w800,
-                          color: Color(0xFF1F2937),
+                          color: const Color(0xFF1F2937),
                         ),
                       ),
                     ),
                     Text(
                       '$categoryCount CATEGORIES',
-                      style: const TextStyle(
-                        fontSize: 11,
+                      style: TextStyle(
+                        fontSize: rf(9.5),
                         fontWeight: FontWeight.w800,
-                        color: Color(0xFFB6BEC9),
-                        letterSpacing: 0.6,
+                        color: const Color(0xFFB6BEC9),
+                        letterSpacing: 0.5,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: 18),
-                ...widget.selectedItems.map(buildItem),
+                SizedBox(height: rw(14)),
+                ...widget.selectedItems.map((item) => buildItem(item, scale)),
               ],
             ),
           ),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-            decoration: const BoxDecoration(
-              color: Color(0xFFF5F7F7),
+            padding: EdgeInsets.symmetric(
+              horizontal: rw(16),
+              vertical: rw(14),
+            ),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF5F7F7),
               borderRadius: BorderRadius.vertical(
-                bottom: Radius.circular(28),
+                bottom: Radius.circular(rw(22)),
               ),
             ),
             child: Row(
@@ -310,21 +374,21 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'TOTAL WEIGHT',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFFB6BEC9),
+                          fontSize: rf(9.5),
+                          color: const Color(0xFFB6BEC9),
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.4,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: rw(5)),
                       Text(
                         '${widget.totalWeight.toStringAsFixed(1)} kg',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: Color(0xFF16A34A),
+                        style: TextStyle(
+                          fontSize: rf(14),
+                          color: const Color(0xFF16A34A),
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -335,21 +399,21 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      const Text(
+                      Text(
                         'CO2 REDUCTION',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: Color(0xFFB6BEC9),
+                          fontSize: rf(9.5),
+                          color: const Color(0xFFB6BEC9),
                           fontWeight: FontWeight.w800,
-                          letterSpacing: 0.5,
+                          letterSpacing: 0.4,
                         ),
                       ),
-                      const SizedBox(height: 6),
+                      SizedBox(height: rw(5)),
                       Text(
-                        '+${widget.totalCo2Reduction}',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          color: Color(0xFF16A34A),
+                        '+${widget.totalCo2Reduction.toStringAsFixed(2)}',
+                        style: TextStyle(
+                          fontSize: rf(14),
+                          color: const Color(0xFF16A34A),
                           fontWeight: FontWeight.w800,
                         ),
                       ),
@@ -368,36 +432,40 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
     required IconData icon,
     required String label,
     required String value,
+    required double scale,
   }) {
+    double rw(double value2) => value2 * scale;
+    double rf(double value2) => value2 * scale;
+
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
           icon,
-          size: 19,
+          size: rw(18),
           color: const Color(0xFF98A2B3),
         ),
-        const SizedBox(width: 12),
+        SizedBox(width: rw(10)),
         Expanded(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
                 label.toUpperCase(),
-                style: const TextStyle(
-                  fontSize: 11,
-                  color: Color(0xFFB6BEC9),
+                style: TextStyle(
+                  fontSize: rf(9.5),
+                  color: const Color(0xFFB6BEC9),
                   fontWeight: FontWeight.w800,
-                  letterSpacing: 0.6,
+                  letterSpacing: 0.5,
                 ),
               ),
-              const SizedBox(height: 5),
+              SizedBox(height: rw(4)),
               Text(
                 value,
-                style: const TextStyle(
-                  fontSize: 16,
-                  height: 1.25,
-                  color: Color(0xFF4B5563),
+                style: TextStyle(
+                  fontSize: rf(13.5),
+                  height: 1.3,
+                  color: const Color(0xFF4B5563),
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -408,106 +476,125 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
     );
   }
 
-  Widget buildPickupDetailsCard() {
+  Widget buildPickupDetailsCard(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(rw(16)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(rw(22)),
         border: Border.all(color: const Color(0xFFF1F5F9)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
+            children: [
               Icon(
                 Icons.calendar_today_outlined,
-                color: Color(0xFF22C55E),
-                size: 20,
+                color: const Color(0xFF22C55E),
+                size: rw(18),
               ),
-              SizedBox(width: 8),
+              SizedBox(width: rw(8)),
               Text(
                 'Pickup Details',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: rf(14),
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF1F2937),
+                  color: const Color(0xFF1F2937),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: rw(16)),
           buildInfoRow(
             icon: Icons.location_on_outlined,
             label: 'Address',
             value: widget.address,
+            scale: scale,
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: rw(16)),
           buildInfoRow(
             icon: Icons.access_time_outlined,
             label: 'Scheduled For',
             value: formattedDateText,
+            scale: scale,
+          ),
+          SizedBox(height: rw(16)),
+          buildInfoRow(
+            icon: Icons.my_location_outlined,
+            label: 'Coordinates',
+            value:
+            '${widget.latitude.toStringAsFixed(6)}, ${widget.longitude.toStringAsFixed(6)}',
+            scale: scale,
           ),
         ],
       ),
     );
   }
 
-  Widget buildProofSection() {
+  Widget buildProofSection(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final hasProof = widget.proofPhotoUrl.trim().isNotEmpty;
 
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(18),
+      padding: EdgeInsets.all(rw(16)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(rw(22)),
         border: Border.all(color: const Color(0xFFF1F5F9)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            children: const [
+            children: [
               Icon(
                 Icons.image_outlined,
-                color: Color(0xFF22C55E),
-                size: 20,
+                color: const Color(0xFF22C55E),
+                size: rw(18),
               ),
-              SizedBox(width: 8),
+              SizedBox(width: rw(8)),
               Text(
                 'Uploaded Proof',
                 style: TextStyle(
-                  fontSize: 16,
+                  fontSize: rf(14),
                   fontWeight: FontWeight.w800,
-                  color: Color(0xFF1F2937),
+                  color: const Color(0xFF1F2937),
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          SizedBox(height: rw(12)),
           if (hasProof)
             ClipRRect(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(rw(18)),
               child: Image.network(
                 widget.proofPhotoUrl,
-                height: 190,
+                height: rw(150),
                 width: double.infinity,
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) {
                   return Container(
-                    height: 120,
+                    height: rw(100),
                     width: double.infinity,
                     decoration: BoxDecoration(
                       color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(18),
+                      borderRadius: BorderRadius.circular(rw(16)),
                     ),
                     alignment: Alignment.center,
-                    child: const Text(
+                    child: Text(
                       'Failed to load proof image',
-                      style: TextStyle(color: Color(0xFF64748B)),
+                      style: TextStyle(
+                        color: const Color(0xFF64748B),
+                        fontSize: rf(12),
+                      ),
                     ),
                   );
                 },
@@ -515,18 +602,19 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
             )
           else
             Container(
-              height: 110,
+              height: rw(95),
               width: double.infinity,
               decoration: BoxDecoration(
                 color: const Color(0xFFF8FAFC),
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(rw(16)),
               ),
               alignment: Alignment.center,
-              child: const Text(
+              child: Text(
                 'No proof photo uploaded',
                 style: TextStyle(
-                  color: Color(0xFF64748B),
+                  color: const Color(0xFF64748B),
                   fontWeight: FontWeight.w600,
+                  fontSize: rf(12),
                 ),
               ),
             ),
@@ -537,6 +625,12 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF5F7F7),
       body: Stack(
@@ -545,7 +639,7 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
             children: [
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.fromLTRB(20, 54, 20, 120),
+                padding: EdgeInsets.fromLTRB(rw(18), rw(50), rw(18), rw(110)),
                 decoration: const BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
@@ -564,45 +658,49 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
                         InkWell(
                           onTap: () => Navigator.pop(context),
                           child: Container(
-                            width: 38,
-                            height: 38,
+                            width: rw(36),
+                            height: rw(36),
                             decoration: const BoxDecoration(
                               color: Colors.white,
                               shape: BoxShape.circle,
                             ),
-                            child: const Icon(
+                            child: Icon(
                               Icons.arrow_back_ios_new,
-                              size: 18,
-                              color: Color(0xFF374151),
+                              size: rw(16),
+                              color: const Color(0xFF374151),
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
-                        const Text(
-                          'Pickup Summary',
-                          style: TextStyle(
-                            fontSize: 24,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
+                        SizedBox(width: rw(10)),
+                        Expanded(
+                          child: Text(
+                            'Pickup Summary',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: rf(20),
+                              fontWeight: FontWeight.w800,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 22),
-                    const Text(
+                    SizedBox(height: rw(18)),
+                    Text(
                       'Confirm Pickup Details',
                       style: TextStyle(
-                        fontSize: 18,
+                        fontSize: rf(16),
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
-                    const SizedBox(height: 4),
-                    const Text(
+                    SizedBox(height: rw(4)),
+                    Text(
                       'Review your recycling request details below',
                       style: TextStyle(
-                        color: Color(0xFFA7F3D0),
-                        fontSize: 13,
+                        color: const Color(0xFFA7F3D0),
+                        fontSize: rf(11.5),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -611,25 +709,18 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
               ),
             ],
           ),
-
           Positioned.fill(
-            top: 185,
+            top: rw(170),
             child: SafeArea(
               top: false,
-              child: Column(
+              child: ListView(
+                padding: EdgeInsets.fromLTRB(rw(16), 0, rw(16), rw(120)),
                 children: [
-                  Expanded(
-                    child: ListView(
-                      padding: const EdgeInsets.fromLTRB(18, 0, 18, 130),
-                      children: [
-                        buildSelectedItemsCard(),
-                        const SizedBox(height: 16),
-                        buildPickupDetailsCard(),
-                        const SizedBox(height: 16),
-                        buildProofSection(),
-                      ],
-                    ),
-                  ),
+                  buildSelectedItemsCard(scale),
+                  SizedBox(height: rw(14)),
+                  buildPickupDetailsCard(scale),
+                  SizedBox(height: rw(14)),
+                  buildProofSection(scale),
                 ],
               ),
             ),
@@ -637,44 +728,44 @@ class _PickupSummaryPageState extends State<PickupSummaryPage> {
         ],
       ),
       bottomNavigationBar: SafeArea(
-        minimum: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+        minimum: EdgeInsets.fromLTRB(rw(18), 0, rw(18), rw(18)),
         child: Container(
           decoration: BoxDecoration(
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF10B981).withOpacity(0.28),
-                blurRadius: 24,
-                offset: const Offset(0, 10),
+                color: const Color(0xFF10B981).withOpacity(0.24),
+                blurRadius: rw(20),
+                offset: Offset(0, rw(8)),
               ),
             ],
           ),
           child: SizedBox(
             width: double.infinity,
-            height: 56,
+            height: rw(52),
             child: ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
                 backgroundColor: const Color(0xFF0FA36B),
                 foregroundColor: Colors.white,
                 elevation: 0,
                 shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(30),
+                  borderRadius: BorderRadius.circular(rw(28)),
                 ),
               ),
               onPressed: isLoading ? null : confirmPickupRequest,
               icon: isLoading
-                  ? const SizedBox(
-                width: 20,
-                height: 20,
-                child: CircularProgressIndicator(
+                  ? SizedBox(
+                width: rw(18),
+                height: rw(18),
+                child: const CircularProgressIndicator(
                   color: Colors.white,
                   strokeWidth: 2.4,
                 ),
               )
-                  : const Icon(Icons.check_circle_outline, size: 22),
+                  : Icon(Icons.check_circle_outline, size: rw(20)),
               label: Text(
                 isLoading ? 'Processing...' : 'Confirm Pickup Request',
-                style: const TextStyle(
-                  fontSize: 17,
+                style: TextStyle(
+                  fontSize: rf(15),
                   fontWeight: FontWeight.w800,
                 ),
               ),
