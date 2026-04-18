@@ -10,7 +10,6 @@ import 'nearby_recycle_map_page.dart';
 class HomePage extends StatefulWidget {
   final String fullName;
   final String email;
-
   const HomePage({
     super.key,
     required this.fullName,

@@ -29,6 +29,21 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
   final TextEditingController _notesController = TextEditingController();
   final TextEditingController _privateRestrictionController =
   TextEditingController();
+  final TextEditingController _addressController = TextEditingController();
+
+  final GlobalKey _pointNameFieldKey = GlobalKey();
+  final GlobalKey _phoneFieldKey = GlobalKey();
+  final GlobalKey _emailFieldKey = GlobalKey();
+  final GlobalKey _notesFieldKey = GlobalKey();
+  final GlobalKey _privateRestrictionFieldKey = GlobalKey();
+  final GlobalKey _addressFieldKey = GlobalKey();
+
+  final FocusNode _pointNameFocus = FocusNode();
+  final FocusNode _phoneFocus = FocusNode();
+  final FocusNode _emailFocus = FocusNode();
+  final FocusNode _notesFocus = FocusNode();
+  final FocusNode _privateRestrictionFocus = FocusNode();
+  final FocusNode _addressFocus = FocusNode();
 
   bool _isSubmitting = false;
   bool _isDetectingLocation = true;
@@ -42,13 +57,16 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
   XFile? _selectedImage;
 
   final List<String> _allMaterials = [
-    'Paper',
-    'Glass',
     'Plastic',
+    'Glass',
     'Metal',
+    'Paper and Cardboards',
+    'Food Waste',
+    'Clothing',
+    'E-Waste',
   ];
 
-  final Set<String> _selectedMaterials = {'Paper'};
+  final Set<String> _selectedMaterials = {'Plastic'};
 
   @override
   void initState() {
@@ -63,7 +81,31 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     _emailController.dispose();
     _notesController.dispose();
     _privateRestrictionController.dispose();
+    _addressController.dispose();
+
+    _pointNameFocus.dispose();
+    _phoneFocus.dispose();
+    _emailFocus.dispose();
+    _notesFocus.dispose();
+    _privateRestrictionFocus.dispose();
+    _addressFocus.dispose();
+
     super.dispose();
+  }
+
+  Future<void> _scrollToField(GlobalKey key, FocusNode focusNode) async {
+    final fieldContext = key.currentContext;
+    if (fieldContext == null) return;
+
+    await Scrollable.ensureVisible(
+      fieldContext,
+      duration: const Duration(milliseconds: 350),
+      curve: Curves.easeInOut,
+      alignment: 0.18,
+    );
+
+    await Future.delayed(const Duration(milliseconds: 120));
+    focusNode.requestFocus();
   }
 
   Future<void> _detectCurrentLocation() async {
@@ -76,6 +118,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
       if (!serviceEnabled) {
         setState(() {
           _detectedLocationName = 'Location service is disabled';
+          _addressController.text = 'Location service is disabled';
           _isDetectingLocation = false;
         });
         return;
@@ -91,6 +134,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
           permission == LocationPermission.deniedForever) {
         setState(() {
           _detectedLocationName = 'Location permission not granted';
+          _addressController.text = 'Location permission not granted';
           _isDetectingLocation = false;
         });
         return;
@@ -109,33 +153,16 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
         );
 
         if (placemarks.isNotEmpty) {
-          final p = placemarks.first;
-
-          final primaryParts = <String>[
-            if ((p.name ?? '').trim().isNotEmpty &&
-                !_looksLikeGenericName(p.name!))
-              p.name!.trim(),
-            if ((p.street ?? '').trim().isNotEmpty) p.street!.trim(),
-            if ((p.subLocality ?? '').trim().isNotEmpty) p.subLocality!.trim(),
-            if ((p.locality ?? '').trim().isNotEmpty) p.locality!.trim(),
-          ];
-
-          final fallbackParts = <String>[
-            if ((p.street ?? '').trim().isNotEmpty) p.street!.trim(),
-            if ((p.subLocality ?? '').trim().isNotEmpty) p.subLocality!.trim(),
-            if ((p.locality ?? '').trim().isNotEmpty) p.locality!.trim(),
-            if ((p.administrativeArea ?? '').trim().isNotEmpty)
-              p.administrativeArea!.trim(),
-          ];
-
-          if (primaryParts.isNotEmpty) {
-            detectedName = _joinUniqueParts(primaryParts);
-          } else if (fallbackParts.isNotEmpty) {
-            detectedName = _joinUniqueParts(fallbackParts);
-          }
+          detectedName = _buildFullAddressFromPlacemark(placemarks.first);
         }
       } catch (_) {
         detectedName = 'Current device location';
+      }
+
+      if (detectedName.trim().isEmpty ||
+          detectedName.toLowerCase() == 'current device location') {
+        detectedName =
+        '${position.latitude.toStringAsFixed(6)}, ${position.longitude.toStringAsFixed(6)}';
       }
 
       if (!mounted) return;
@@ -143,15 +170,34 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
         _latitude = position.latitude;
         _longitude = position.longitude;
         _detectedLocationName = detectedName;
+        _addressController.text = detectedName;
         _isDetectingLocation = false;
       });
     } catch (e) {
       setState(() {
         _detectedLocationName = 'Unable to detect location';
+        _addressController.text = 'Unable to detect location';
         _isDetectingLocation = false;
       });
       _showSnackBar('Failed to detect current location: $e');
     }
+  }
+
+  String _buildFullAddressFromPlacemark(Placemark p) {
+    final parts = <String>[
+      if ((p.name ?? '').trim().isNotEmpty && !_looksLikeGenericName(p.name!))
+        p.name!.trim(),
+      if ((p.street ?? '').trim().isNotEmpty) p.street!.trim(),
+      if ((p.subLocality ?? '').trim().isNotEmpty) p.subLocality!.trim(),
+      if ((p.locality ?? '').trim().isNotEmpty) p.locality!.trim(),
+      if ((p.postalCode ?? '').trim().isNotEmpty) p.postalCode!.trim(),
+      if ((p.administrativeArea ?? '').trim().isNotEmpty)
+        p.administrativeArea!.trim(),
+      if ((p.country ?? '').trim().isNotEmpty) p.country!.trim(),
+    ];
+
+    final fullAddress = _joinUniqueParts(parts);
+    return fullAddress.isEmpty ? 'Current device location' : fullAddress;
   }
 
   bool _looksLikeGenericName(String text) {
@@ -176,6 +222,96 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     }
 
     return result.join(', ');
+  }
+
+  String _detectAreaFromLocation({
+    required String address,
+    required double? latitude,
+    required double? longitude,
+  }) {
+    final text = address.toLowerCase();
+
+    if (text.contains('tanjung bungah') ||
+        text.contains('tanjung tokong') ||
+        text.contains('seri tanjung pinang') ||
+        text.contains('mount erskine') ||
+        text.contains('midlands')) {
+      return 'Gurney Area';
+    }
+
+    if (text.contains('george town') ||
+        text.contains('georgetown') ||
+        text.contains('jalan burma') ||
+        text.contains('burma') ||
+        text.contains('anson') ||
+        text.contains('penang hill')) {
+      return 'Georgetown Area';
+    }
+
+    if (text.contains('jelutong') ||
+        text.contains('sungai pinang') ||
+        text.contains('karpal singh') ||
+        text.contains('lebuh cecil')) {
+      return 'Jelutong Area';
+    }
+
+    if (text.contains('air itam') ||
+        text.contains('ayer itam') ||
+        text.contains('farlim') ||
+        text.contains('greenlane') ||
+        text.contains('gelugor')) {
+      return 'Farlim Area';
+    }
+
+    if (text.contains('bayan baru') ||
+        text.contains('bayan lepas') ||
+        text.contains('bukit jambul') ||
+        text.contains('sungai nibong') ||
+        text.contains('sungai ara') ||
+        text.contains('setia spice')) {
+      return 'Bayan Baru Area';
+    }
+
+    if (text.contains('balik pulau')) {
+      return 'Balik Pulau Area';
+    }
+
+    if (text.contains('simpang ampat') ||
+        text.contains('seberang perai') ||
+        text.contains('butterworth') ||
+        text.contains('bukit mertajam') ||
+        text.contains('kepala batas') ||
+        text.contains('mainland')) {
+      return 'Mainland Area';
+    }
+
+    if (latitude != null && longitude != null) {
+      if (latitude >= 5.43 && longitude <= 100.32) {
+        return 'Gurney Area';
+      }
+
+      if (latitude >= 5.40 && longitude > 100.32) {
+        return 'Georgetown Area';
+      }
+
+      if (latitude >= 5.38 && latitude < 5.41 && longitude >= 100.31) {
+        return 'Jelutong Area';
+      }
+
+      if (latitude >= 5.36 && latitude < 5.40 && longitude < 100.315) {
+        return 'Farlim Area';
+      }
+
+      if (latitude < 5.36 && longitude >= 100.26) {
+        return 'Bayan Baru Area';
+      }
+
+      if (longitude < 100.25) {
+        return 'Balik Pulau Area';
+      }
+    }
+
+    return 'Unknown Area';
   }
 
   Future<void> _pickImage() async {
@@ -306,7 +442,64 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
   Future<void> _submitRecyclePoint() async {
     FocusScope.of(context).unfocus();
 
-    if (!_formKey.currentState!.validate()) return;
+    final isValid = _formKey.currentState!.validate();
+
+    if (!isValid) {
+      if (_selectedAccessType == 'private') {
+        final restriction = _privateRestrictionController.text.trim();
+        if (restriction.isEmpty ||
+            restriction.length < 3 ||
+            restriction.length > 40) {
+          await _scrollToField(
+            _privateRestrictionFieldKey,
+            _privateRestrictionFocus,
+          );
+          return;
+        }
+      }
+
+      final address = _addressController.text.trim();
+      if (address.isEmpty) {
+        await _scrollToField(_addressFieldKey, _addressFocus);
+        return;
+      }
+
+      final pointName = _pointNameController.text.trim();
+      if (pointName.isEmpty ||
+          pointName.length < 3 ||
+          pointName.length > 60 ||
+          RegExp(r'^\d+$').hasMatch(pointName)) {
+        await _scrollToField(_pointNameFieldKey, _pointNameFocus);
+        return;
+      }
+
+      final phone = _phoneController.text.trim();
+      if (phone.isNotEmpty) {
+        if (!RegExp(r'^\d+$').hasMatch(phone) ||
+            phone.length < 8 ||
+            phone.length > 11) {
+          await _scrollToField(_phoneFieldKey, _phoneFocus);
+          return;
+        }
+      }
+
+      final email = _emailController.text.trim();
+      if (email.isNotEmpty) {
+        final emailRegex = RegExp(r'^[^@]+@[^@]+\.[^@]+$');
+        if (!emailRegex.hasMatch(email)) {
+          await _scrollToField(_emailFieldKey, _emailFocus);
+          return;
+        }
+      }
+
+      final notes = _notesController.text.trim();
+      if (notes.length > 300) {
+        await _scrollToField(_notesFieldKey, _notesFocus);
+        return;
+      }
+
+      return;
+    }
 
     if (_selectedMaterials.isEmpty) {
       _showSnackBar('Please select at least one material.');
@@ -335,19 +528,26 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
 
       final pointName = _pointNameController.text.trim();
       final privateRestriction = _privateRestrictionController.text.trim();
+      final finalAddress = _addressController.text.trim();
 
       final finalName = _selectedAccessType == 'private'
           ? '$pointName ($privateRestriction)'
           : pointName;
 
+      final detectedArea = _detectAreaFromLocation(
+        address: finalAddress,
+        latitude: _latitude,
+        longitude: _longitude,
+      );
+
       await _supabase.from('recycling_centers').insert({
         'name': finalName,
-        'address': _detectedLocationName,
+        'address': finalAddress,
         'latitude': _latitude,
         'longitude': _longitude,
         'lat': _latitude,
         'lng': _longitude,
-        'area': widget.area ?? 'Unknown Area',
+        'area': detectedArea,
         'materials': _selectedMaterials.toList(),
         'notes': _notesController.text.trim().isEmpty
             ? null
@@ -376,7 +576,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
 
       if (!mounted) return;
 
-      _showSuccessDialog();
+      await _showSuccessSheet();
       _clearForm();
     } catch (e) {
       if (!mounted) return;
@@ -396,6 +596,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     _emailController.clear();
     _notesController.clear();
     _privateRestrictionController.clear();
+    _addressController.clear();
 
     setState(() {
       _selectedType = 'station';
@@ -403,7 +604,19 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
       _selectedImage = null;
       _selectedMaterials
         ..clear()
-        ..add('Paper');
+        ..add('Plastic');
+    });
+  }
+
+  void _toggleSelectAllMaterials() {
+    setState(() {
+      if (_selectedMaterials.length == _allMaterials.length) {
+        _selectedMaterials.clear();
+      } else {
+        _selectedMaterials
+          ..clear()
+          ..addAll(_allMaterials);
+      }
     });
   }
 
@@ -413,24 +626,111 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     );
   }
 
-  void _showSuccessDialog() {
-    showDialog<void>(
+  Future<void> _showSuccessSheet() async {
+    await showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Submitted'),
-        content: const Text(
-          'Your recycle point has been submitted successfully and is now pending admin approval.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              Navigator.of(context).pop();
-              Navigator.of(context).maybePop();
-            },
-            child: const Text('OK'),
+      isDismissible: false,
+      enableDrag: false,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
           ),
-        ],
-      ),
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 42,
+                    height: 5,
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFD1D5DB),
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.6, end: 1.0),
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.elasticOut,
+                    builder: (context, value, child) {
+                      return Transform.scale(
+                        scale: value,
+                        child: child,
+                      );
+                    },
+                    child: Container(
+                      width: 72,
+                      height: 72,
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFE8F7F0),
+                        shape: BoxShape.circle,
+                        boxShadow: [
+                          BoxShadow(
+                            color: const Color(0xFF09A66D).withOpacity(0.2),
+                            blurRadius: 20,
+                            offset: const Offset(0, 10),
+                          ),
+                        ],
+                      ),
+                      child: const Icon(
+                        Icons.check_rounded,
+                        color: Color(0xFF09A66D),
+                        size: 40,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  const Text(
+                    'Submitted!',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Pending admin approval',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.black54,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 48,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF09A66D),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(18),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.pop(context);
+                        Navigator.pop(context);
+                      },
+                      child: const Text(
+                        'Done',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -505,6 +805,32 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 : const Color(0xFF6B7280),
             fontWeight: FontWeight.w500,
           ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSelectAllMaterialsButton() {
+    final isAllSelected = _selectedMaterials.length == _allMaterials.length;
+
+    return Align(
+      alignment: Alignment.centerRight,
+      child: TextButton.icon(
+        onPressed: _toggleSelectAllMaterials,
+        icon: Icon(
+          isAllSelected ? Icons.remove_done_outlined : Icons.done_all,
+          size: 18,
+          color: const Color(0xFF0FA66A),
+        ),
+        label: Text(
+          isAllSelected ? 'Clear All' : 'Select All',
+          style: const TextStyle(
+            color: Color(0xFF0FA66A),
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
         ),
       ),
     );
@@ -874,6 +1200,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   const SizedBox(height: 14),
                   _buildSectionLabel('Restriction Details *'),
                   TextFormField(
+                    key: _privateRestrictionFieldKey,
+                    focusNode: _privateRestrictionFocus,
                     controller: _privateRestrictionController,
                     decoration: _inputDecoration(
                       'e.g. Residents Only / Students & Staff Only',
@@ -928,7 +1256,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Current Location',
+                              'Detected Location',
                               style: TextStyle(
                                 fontSize: 12,
                                 color: Colors.grey.shade600,
@@ -939,9 +1267,10 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                             Text(
                               _detectedLocationName,
                               style: const TextStyle(
-                                fontSize: 18,
+                                fontSize: 14,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF1F2937),
+                                height: 1.35,
                               ),
                             ),
                             if (_latitude != null && _longitude != null) ...[
@@ -976,9 +1305,39 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 12),
+
+                _buildSectionLabel('Address *'),
+                TextFormField(
+                  key: _addressFieldKey,
+                  focusNode: _addressFocus,
+                  controller: _addressController,
+                  maxLines: 3,
+                  decoration: _inputDecoration(
+                    'Detected address will appear here',
+                  ).copyWith(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 18,
+                      vertical: 18,
+                    ),
+                  ),
+                  validator: (value) {
+                    final text = value?.trim() ?? '';
+                    if (text.isEmpty) {
+                      return 'Please enter or confirm the address';
+                    }
+                    if (text.length < 8) {
+                      return 'Address is too short';
+                    }
+                    if (text.length > 220) {
+                      return 'Address must be 220 characters or less';
+                    }
+                    return null;
+                  },
+                ),
                 const SizedBox(height: 10),
                 Text(
-                  'Detected from your device location and used to collect latitude and longitude automatically.',
+                  'The system auto-detects the address. You can edit it if the road or full address is incomplete.',
                   style: TextStyle(
                     fontSize: 12,
                     color: Colors.grey.shade600,
@@ -988,6 +1347,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
 
                 _buildSectionLabel('Point Name *'),
                 TextFormField(
+                  key: _pointNameFieldKey,
+                  focusNode: _pointNameFocus,
                   controller: _pointNameController,
                   decoration:
                   _inputDecoration('e.g. New World Park Recycle Point'),
@@ -1017,6 +1378,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
 
                 _buildSectionLabel('Phone Number'),
                 TextFormField(
+                  key: _phoneFieldKey,
+                  focusNode: _phoneFocus,
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
                   decoration: _inputDecoration('e.g. 0123456789'),
@@ -1044,6 +1407,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
 
                 _buildSectionLabel('Email Address'),
                 TextFormField(
+                  key: _emailFieldKey,
+                  focusNode: _emailFocus,
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: _inputDecoration('e.g. contact@hub.com'),
@@ -1063,6 +1428,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 const SizedBox(height: 18),
 
                 _buildSectionLabel('Accepted Materials'),
+                _buildSelectAllMaterialsButton(),
+                const SizedBox(height: 6),
                 Wrap(
                   spacing: 12,
                   runSpacing: 12,
@@ -1074,6 +1441,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
 
                 _buildSectionLabel('Notes (Optional)'),
                 TextFormField(
+                  key: _notesFieldKey,
+                  focusNode: _notesFocus,
                   controller: _notesController,
                   maxLines: 4,
                   decoration: _inputDecoration(
@@ -1150,7 +1519,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                       const SizedBox(width: 8),
                       Expanded(
                         child: Text(
-                          'Your submission includes one photo, point type, access type, and your current device coordinates. Private submissions must include restriction details. Once approved by admins, it will appear in the recycle center list.',
+                          'The system auto-detects the full address and area. You can correct the address before submission. Latitude and longitude are still saved from your device for accuracy. Operating hours will be verified and added by admin before approval.',
                           style: TextStyle(
                             fontSize: 12,
                             height: 1.4,
