@@ -1,115 +1,380 @@
-import 'dart:math' as math;
+import 'dart:io';
+
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'addtocartpage.dart';
+import 'services/recyclable_item_service.dart';
+import 'services/tflite_service.dart';
+import 'utils/app_colors.dart';
+import 'widgets/scan/circle_icon_button.dart';
+import 'widgets/scan/round_small_button.dart';
+import 'widgets/scan/scan_frame.dart';
+import 'widgets/scan/value_control_card.dart';
 
 class ScanRecyclePage extends StatefulWidget {
-  const ScanRecyclePage({
-    super.key,
-  });
+  const ScanRecyclePage({super.key});
 
   @override
   State<ScanRecyclePage> createState() => _ScanRecyclePageState();
 }
 
 class _ScanRecyclePageState extends State<ScanRecyclePage> {
-  /*START CAMERA*/
+  static const String _imageBucket = 'recycle-item-images';
+
+  final TfliteService _tfliteService = TfliteService();
+  final RecyclableItemService _itemService = RecyclableItemService();
+  final SupabaseClient _supabase = Supabase.instance.client;
+
   CameraController? _cameraController;
   Future<void>? _initializeControllerFuture;
+
   bool _isRearCameraSelected = true;
   bool flashEnabled = false;
+  bool _modelReady = false;
+  bool _isCapturing = false;
+  bool _isAddingToCart = false;
 
-  final DraggableScrollableController _sheetController = DraggableScrollableController();
+  final DraggableScrollableController _sheetController =
+  DraggableScrollableController();
   double _sheetSize = 0.50;
 
-  // Mock detected result
-  String itemName = 'PET Plastic Bottle';
-  String categoryName = 'PLASTIC';
-  String recyclabilityText = 'HIGH RECYCLABILITY';
+  String? itemName;
+  String? categoryName;
+  String? recyclabilityText;
 
-  // You can replace this with model/database values later
-  double co2RatePerKg = 1.5; // 1kg recycled plastic ≈ 1.5kg CO2 saved
-  double estimatedWeight = 0.02;
+  int? detectedItemId;
+  int? detectedCategoryId;
+
+  double co2RatePerKg = 0.0;
+  double estimatedWeight = 0.0;
   int quantity = 1;
+  String? scanErrorMessage;
 
+  XFile? _capturedImageFile;
+
+  bool get hasDetectedItem => itemName != null && itemName!.trim().isNotEmpty;
   double get totalWeight => estimatedWeight * quantity;
   double get totalCo2Saved => totalWeight * co2RatePerKg;
 
+  final TextEditingController _weightController = TextEditingController();
+  final TextEditingController _quantityController = TextEditingController();
+
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
     _initCamera();
+    _initModel();
 
     _sheetController.addListener(() {
-      if(!mounted) return;
+      if (!mounted) return;
       setState(() {
         _sheetSize = _sheetController.size;
       });
     });
-  }
 
-  Future<void> _initCamera() async {
-    final cameras = await availableCameras();
-    if (cameras.isEmpty) return;
-
-    final CameraDescription selectedCamera = _isRearCameraSelected
-        ? cameras.firstWhere(
-          (camera) => camera.lensDirection == CameraLensDirection.back,
-      orElse: () => cameras.first,
-    )
-        : cameras.firstWhere(
-          (camera) => camera.lensDirection == CameraLensDirection.front,
-      orElse: () => cameras.first,
-    );
-
-    _cameraController = CameraController(
-      selectedCamera,
-      ResolutionPreset.medium,
-      enableAudio: false,
-    );
-
-    _initializeControllerFuture = _cameraController!.initialize();
-
-    if(mounted) {
-      setState(() {});
-    }
+    _weightController.text = estimatedWeight.toStringAsFixed(2);
+    _quantityController.text = quantity.toString();
   }
 
   @override
   void dispose() {
-    // TODO: implement dispose
     _cameraController?.dispose();
     _sheetController.dispose();
+    _tfliteService.dispose();
+    _weightController.dispose();
+    _quantityController.dispose();
     super.dispose();
   }
-  /*END CAMERA*/
 
-  void _increaseWeight() {
-    setState(() {
-      estimatedWeight = (estimatedWeight + 0.01).clamp(0.01, 10.0);
-    });
+  void _showSnackBar(String message) {
+    if (!mounted) return;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(content: Text(message)),
+    );
   }
 
-  void _decreaseWeight() {
-    setState(() {
-      estimatedWeight = (estimatedWeight - 0.01).clamp(0.01, 10.0);
-    });
+  Future<void> _initModel() async {
+    try {
+      await _tfliteService.loadModel(
+        modelAssetPath: 'assets/models/model_unquant.tflite',
+        labelsAssetPath: 'assets/models/labels.txt',
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _modelReady = true;
+      });
+    } catch (e) {
+      _showSnackBar('Model load failed: $e');
+    }
   }
 
-  void _increaseQuantity() {
-    setState(() {
-      quantity = (quantity + 1).clamp(1, 99);
-    });
+  Future<void> _initCamera() async {
+    try {
+      final cameras = await availableCameras();
+      if (cameras.isEmpty) return;
+
+      final CameraDescription selectedCamera = _isRearCameraSelected
+          ? cameras.firstWhere(
+            (camera) => camera.lensDirection == CameraLensDirection.back,
+        orElse: () => cameras.first,
+      )
+          : cameras.firstWhere(
+            (camera) => camera.lensDirection == CameraLensDirection.front,
+        orElse: () => cameras.first,
+      );
+
+      _cameraController = CameraController(
+        selectedCamera,
+        ResolutionPreset.high,
+        enableAudio: false,
+      );
+
+      _initializeControllerFuture = _cameraController!.initialize();
+
+      if (!mounted) return;
+      setState(() {});
+    } catch (e) {
+      _showSnackBar('Camera initialization failed: $e');
+    }
   }
 
-  void _decreaseQuantity() {
+  void _resetDetectedState({
+    String? errorMessage,
+    bool clearCapturedImage = true,
+  }) {
+    if (!mounted) return;
+
     setState(() {
-      quantity = (quantity - 1).clamp(1, 99);
+      scanErrorMessage = errorMessage;
+      itemName = null;
+      categoryName = null;
+      recyclabilityText = null;
+      detectedItemId = null;
+      detectedCategoryId = null;
+      estimatedWeight = 0.0;
+      co2RatePerKg = 0.0;
+      quantity = 1;
+
+      if (clearCapturedImage) {
+        _capturedImageFile = null;
+      }
     });
+
+    _weightController.text = '0.00';
+    _quantityController.text = '1';
+  }
+
+  Future<Map<String, String>> _uploadCapturedImage({
+    required String userId,
+    required XFile imageFile,
+  }) async {
+    final file = File(imageFile.path);
+
+    if (!file.existsSync()) {
+      throw Exception('Captured image file not found.');
+    }
+
+    final extension = p.extension(imageFile.path).toLowerCase();
+    final fileName =
+        '${DateTime.now().millisecondsSinceEpoch}${extension.isNotEmpty ? extension : '.jpg'}';
+    final storagePath = '$userId/$fileName';
+
+    await _supabase.storage.from(_imageBucket).upload(
+      storagePath,
+      file,
+      fileOptions: const FileOptions(upsert: false),
+    );
+
+    final imageUrl =
+    _supabase.storage.from(_imageBucket).getPublicUrl(storagePath);
+
+    return {
+      'storage_path': storagePath,
+      'image_url': imageUrl,
+    };
+  }
+
+  Future<void> _captureImage() async {
+    if (_cameraController == null || _initializeControllerFuture == null) {
+      return;
+    }
+
+    if (!_modelReady) {
+      _resetDetectedState(
+        errorMessage: 'Model is still loading. Please wait.',
+      );
+      return;
+    }
+
+    if (_isCapturing) return;
+
+    try {
+      _resetDetectedState(clearCapturedImage: true);
+
+      setState(() {
+        _isCapturing = true;
+        scanErrorMessage = null;
+      });
+
+      await _initializeControllerFuture;
+      final XFile file = await _cameraController!.takePicture();
+
+      if (!mounted) return;
+      setState(() {
+        _capturedImageFile = file;
+      });
+
+      final prediction = await _tfliteService.runModelOnImage(file.path);
+
+      if (prediction == null) {
+        _resetDetectedState(
+          errorMessage:
+          'Unable to detect whether this item is recyclable. Please try again.',
+        );
+        return;
+      }
+
+      final String predictedLabel = prediction.label;
+      final double confidence = prediction.confidence;
+
+      const double minConfidence = 0.80;
+
+      if (confidence < minConfidence) {
+        _resetDetectedState(
+          errorMessage:
+          'This scanned item could not be confidently identified as a recyclable item.',
+        );
+        return;
+      }
+
+      final data = await _itemService.getItemByPredictedLabel(predictedLabel);
+
+      if (data == null) {
+        _resetDetectedState(
+          errorMessage:
+          'This scanned item is not recognized as a recyclable item in the system.',
+        );
+        return;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        scanErrorMessage = null;
+
+        detectedItemId = (data['item_id'] as num?)?.toInt();
+        detectedCategoryId =
+            ((data['category_id'] ?? data['recycle_categories']?['category_id'])
+            as num?)
+                ?.toInt();
+
+        itemName = (data['item_name'] ?? predictedLabel).toString();
+        categoryName =
+            (data['recycle_categories']?['category_name'] ?? '').toString();
+
+        recyclabilityText =
+            (data['recyclable_status'] ?? 'Recyclable').toString().toUpperCase();
+
+        estimatedWeight =
+            ((data['default_estimated_weight_kg'] ?? 0.0) as num).toDouble();
+
+        co2RatePerKg =
+            ((data['co2_factor_per_kg'] ?? 0.0) as num).toDouble();
+
+        quantity = 1;
+      });
+
+      _weightController.text = estimatedWeight.toStringAsFixed(2);
+      _quantityController.text = quantity.toString();
+
+      _showSnackBar(
+        'Detected: $predictedLabel (${(confidence * 100).toStringAsFixed(1)}%)',
+      );
+    } catch (e) {
+      _resetDetectedState(
+        errorMessage:
+        'Capture failed. Unable to verify whether this item is recyclable.',
+      );
+      _showSnackBar('Capture failed: $e');
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        _isCapturing = false;
+      });
+    }
+  }
+
+  Future<void> _addToRecycleCart() async {
+    if (!hasDetectedItem) return;
+
+    if (_capturedImageFile == null) {
+      _showSnackBar('Please capture an image before adding to cart.');
+      return;
+    }
+
+    if (_isAddingToCart) return;
+
+    try {
+      setState(() {
+        _isAddingToCart = true;
+      });
+
+      final user = _supabase.auth.currentUser;
+      if (user == null) {
+        throw Exception('User not logged in.');
+      }
+
+      final uploadResult = await _uploadCapturedImage(
+        userId: user.id,
+        imageFile: _capturedImageFile!,
+      );
+
+      final double singleItemCo2Reduction = estimatedWeight * co2RatePerKg;
+
+      await _supabase.from('cart').insert({
+        'user_id': user.id,
+        'item_id': detectedItemId,
+        'category_id': detectedCategoryId,
+        'item_name': itemName,
+        'category': categoryName,
+        'weight': estimatedWeight,
+        'quantity': quantity,
+        'co2_reduction': singleItemCo2Reduction,
+        'is_selected': true,
+        'status': 0,
+        'image_url': uploadResult['image_url'],
+        'storage_path': uploadResult['storage_path'],
+        'created_at': DateTime.now().toIso8601String(),
+      });
+
+      _showSnackBar('$itemName added to recycle cart successfully.');
+
+      if (!mounted) return;
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const AddToCartPage(),
+        ),
+      );
+
+      _resetDetectedState();
+    } catch (e) {
+      _showSnackBar('Failed to add item to recycle cart: $e');
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        _isAddingToCart = false;
+      });
+    }
   }
 
   Future<void> _toggleFlash() async {
-    if(_cameraController == null || !_cameraController!.value.isInitialized) {
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
       return;
     }
 
@@ -118,107 +383,79 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       await _cameraController!.setFlashMode(
         flashEnabled ? FlashMode.torch : FlashMode.off,
       );
-      if(mounted) setState(() {});
+      if (!mounted) return;
+      setState(() {});
     } catch (e) {
-      if(mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Start camera flash error : $e')),
-        );
-      }
+      _showSnackBar('Flash error: $e');
     }
   }
 
   Future<void> _switchCamera() async {
     try {
       _isRearCameraSelected = !_isRearCameraSelected;
+      flashEnabled = false;
 
       await _cameraController?.dispose();
       _cameraController = null;
       _initializeControllerFuture = null;
 
-      if(mounted) {
-        setState(() {});
-      }
+      if (!mounted) return;
+      setState(() {});
 
       await _initCamera();
     } catch (e) {
-      if(!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Switch camera failed: $e')),
-      );
+      _showSnackBar('Switch camera failed: $e');
     }
   }
 
-  void _openGallery() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Open gallery action')),
-    );
+  void _increaseWeight() {
+    if (!hasDetectedItem) return;
+    setState(() {
+      estimatedWeight = (estimatedWeight + 0.01).clamp(0.01, 10.0);
+      _weightController.text = estimatedWeight.toStringAsFixed(2);
+    });
   }
 
-  Future<void> _captureImage() async {
-    if(_cameraController == null || _initializeControllerFuture == null) {
-      return;
-    }
-
-    try {
-      await _initializeControllerFuture;
-      final XFile file = await _cameraController!.takePicture();
-
-      if(!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Captured : ${file.path}')),
-      );
-      // 下一步你再接:
-      // 1. TFLite inference
-      // 2. 拿 prediction label
-      // 3. 查 Supabase item
-      // 4. 更新 itemName/categoryName/co2RatePerKg
-    } catch (e) {
-      if(!mounted) {
-        return;
-      }
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Capture failed : $e')),
-      );
-    }
+  void _decreaseWeight() {
+    if (!hasDetectedItem) return;
+    setState(() {
+      estimatedWeight = (estimatedWeight - 0.01).clamp(0.01, 10.0);
+      _weightController.text = estimatedWeight.toStringAsFixed(2);
+    });
   }
 
-  void _addToRecycleCart() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '$itemName added to recycle cart '
-              '(Qty: $quantity, Weight: ${totalWeight.toStringAsFixed(2)} kg)',
-        ),
-      ),
-    );
+  void _increaseQuantity() {
+    if (!hasDetectedItem) return;
+    setState(() {
+      quantity = (quantity + 1).clamp(1, 99);
+      _quantityController.text = quantity.toString();
+    });
+  }
+
+  void _decreaseQuantity() {
+    if (!hasDetectedItem) return;
+    setState(() {
+      quantity = (quantity - 1).clamp(1, 99);
+      _quantityController.text = quantity.toString();
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    const Color green = Color(0xFF0AA36C);
-    const Color lightGreen = Color(0xFFE8F8F1);
-    const Color orange = Color(0xFFF49B45);
-    const Color darkText = Color(0xFF1F2937);
-    const Color mutedText = Color(0xFF94A3B8);
-
     final double topInset = MediaQuery.of(context).padding.top;
     final double screenHeight = MediaQuery.of(context).size.height;
-    final double sheetTop = screenHeight * (1 - _sheetSize);
 
-    final double controlScale =
-    (1.18 - ((_sheetSize - 0.40) / (0.78 - 0.40)) * 0.28)
-        .clamp(0.90, 1.18);
+    final double safeSheetSize = _sheetSize.clamp(0.40, 0.78);
+    final double sheetTop = screenHeight * (1 - safeSheetSize);
 
-    final double mainButtonSize = 78 * controlScale;
-    final double sideButtonSize = 52 * controlScale;
-    final double mainInnerSize = 62 * controlScale;
-    final double cameraControlsTop = sheetTop - (mainButtonSize / 2);
+    const double mainButtonSize = 78;
+    const double sideButtonSize = 52;
+    const double mainInnerSize = 62;
+
+    final double cameraControlsTop = sheetTop - mainButtonSize;
 
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: AppColors.black,
       resizeToAvoidBottomInset: false,
       body: SizedBox.expand(
         child: Stack(
@@ -229,9 +466,11 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                   if (_cameraController == null ||
                       _initializeControllerFuture == null)
                     Container(
-                      color: Colors.black,
+                      color: AppColors.black,
                       child: const Center(
-                        child: CircularProgressIndicator(color: Colors.white),
+                        child: CircularProgressIndicator(
+                          color: AppColors.white,
+                        ),
                       ),
                     )
                   else
@@ -256,10 +495,11 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                         }
 
                         return Container(
-                          color: Colors.black,
+                          color: AppColors.black,
                           child: const Center(
-                            child:
-                            CircularProgressIndicator(color: Colors.white),
+                            child: CircularProgressIndicator(
+                              color: AppColors.white,
+                            ),
                           ),
                         );
                       },
@@ -274,7 +514,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                           22,
                           22,
                         ),
-                        child: const _ScanFrame(),
+                        child: const ScanFrame(),
                       ),
                     ),
                   ),
@@ -282,10 +522,78 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                   Positioned(
                     top: topInset + 14,
                     left: 14,
-                    child: _CircleIconButton(
+                    child: CircleIconButton(
                       icon: Icons.chevron_left,
                       onTap: () => Navigator.of(context).maybePop(),
                     ),
+                  ),
+                ],
+              ),
+            ),
+
+            Positioned(
+              left: 22,
+              right: 22,
+              top: cameraControlsTop,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  CircleIconButton(
+                    icon: flashEnabled ? Icons.flash_on : Icons.flash_off,
+                    onTap: _toggleFlash,
+                    size: sideButtonSize,
+                    iconSize: 24,
+                    backgroundColor: Colors.black54,
+                    iconColor: AppColors.white,
+                  ),
+                  GestureDetector(
+                    onTap: _isCapturing ? null : _captureImage,
+                    child: Container(
+                      width: mainButtonSize,
+                      height: mainButtonSize,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppColors.white,
+                        border: Border.all(
+                          color: const Color(0xFF8E8E93),
+                          width: 4,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: AppColors.black.withOpacity(0.15),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: _isCapturing
+                            ? const SizedBox(
+                          width: 28,
+                          height: 28,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 3,
+                            color: AppColors.scanGreen,
+                          ),
+                        )
+                            : Container(
+                          width: mainInnerSize,
+                          height: mainInnerSize,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.grey.shade100,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  CircleIconButton(
+                    icon: Icons.cameraswitch_outlined,
+                    onTap: _switchCamera,
+                    size: sideButtonSize,
+                    iconSize: 24,
+                    backgroundColor: Colors.black54,
+                    iconColor: AppColors.white,
                   ),
                 ],
               ),
@@ -302,7 +610,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                 return Container(
                   width: double.infinity,
                   decoration: const BoxDecoration(
-                    color: Colors.white,
+                    color: AppColors.white,
                     borderRadius: BorderRadius.vertical(
                       top: Radius.circular(28),
                     ),
@@ -337,84 +645,115 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  itemName,
+                                  hasDetectedItem
+                                      ? itemName!
+                                      : 'No item detected yet',
                                   style: const TextStyle(
-                                    fontSize: 28,
+                                    fontSize: 24,
                                     height: 1.08,
-                                    color: darkText,
+                                    color: AppColors.scanDarkText,
                                     fontWeight: FontWeight.w800,
                                   ),
                                 ),
                               ),
                               const SizedBox(width: 12),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 7,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: lightGreen,
-                                  borderRadius: BorderRadius.circular(999),
-                                ),
-                                child: Text(
-                                  recyclabilityText,
-                                  style: const TextStyle(
-                                    color: green,
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.2,
+                              if (hasDetectedItem)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 7,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.scanLightGreen,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    recyclabilityText ?? '',
+                                    style: const TextStyle(
+                                      color: AppColors.scanGreen,
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
                                   ),
                                 ),
-                              ),
                             ],
                           ),
                           const SizedBox(height: 8),
 
-                          Align(
-                            alignment: Alignment.centerLeft,
-                            child: RichText(
-                              text: TextSpan(
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
+                          if (hasDetectedItem)
+                            Align(
+                              alignment: Alignment.centerLeft,
+                              child: RichText(
+                                text: TextSpan(
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                  children: [
+                                    const TextSpan(
+                                      text: 'CATEGORY: ',
+                                      style: TextStyle(
+                                        color: AppColors.scanOrange,
+                                      ),
+                                    ),
+                                    TextSpan(
+                                      text: (categoryName ?? '').toUpperCase(),
+                                      style: const TextStyle(
+                                        color: AppColors.scanOrange,
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                                children: [
-                                  const TextSpan(
-                                    text: 'CATEGORY: ',
-                                    style: TextStyle(color: orange),
-                                  ),
-                                  TextSpan(
-                                    text: categoryName,
-                                    style: const TextStyle(color: orange),
-                                  ),
-                                ],
                               ),
                             ),
-                          ),
                           const SizedBox(height: 10),
 
                           Align(
                             alignment: Alignment.centerLeft,
                             child: Text(
-                              '1 kg recycled plastic ≈ ${co2RatePerKg.toStringAsFixed(1)} kg CO₂ saved',
+                              hasDetectedItem
+                                  ? '1 kg recycled item ≈ ${co2RatePerKg.toStringAsFixed(1)} kg CO₂ saved'
+                                  : 'Capture an item to view recycling details.',
                               style: const TextStyle(
-                                color: mutedText,
+                                color: AppColors.mutedText,
                                 fontSize: 13,
                                 fontWeight: FontWeight.w500,
-                                height: 1.35,
                               ),
                             ),
                           ),
                           const SizedBox(height: 22),
 
+                          if (scanErrorMessage != null) ...[
+                            Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.red.shade50,
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: Colors.red.shade200),
+                              ),
+                              child: Text(
+                                scanErrorMessage!,
+                                style: TextStyle(
+                                  color: Colors.red.shade700,
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+                          ],
+
                           Row(
                             children: [
                               Expanded(
-                                child: _ValueControlCard(
-                                  title: 'EST. WEIGHT (KG)',
+                                child: ValueControlCard(
+                                  title: 'WEIGHT (KG)',
                                   child: Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                     children: [
-                                      _RoundSmallButton(
+                                      RoundSmallButton(
                                         icon: Icons.remove,
                                         onTap: _decreaseWeight,
                                       ),
@@ -422,14 +761,55 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                         child: Center(
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
+                                            mainAxisAlignment:
+                                            MainAxisAlignment.spaceBetween,
                                             children: [
-                                              Text(
-                                                estimatedWeight
-                                                    .toStringAsFixed(2),
-                                                style: const TextStyle(
-                                                  fontSize: 22,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: darkText,
+                                              SizedBox(
+                                                width: 50,
+                                                child: TextField(
+                                                  controller: _weightController,
+                                                  enabled: hasDetectedItem,
+                                                  keyboardType:
+                                                  const TextInputType
+                                                      .numberWithOptions(
+                                                    decimal: true,
+                                                  ),
+                                                  textAlign: TextAlign.center,
+                                                  style: const TextStyle(
+                                                    fontSize: 20,
+                                                    fontWeight: FontWeight.w800,
+                                                    color:
+                                                    AppColors.scanDarkText,
+                                                  ),
+                                                  decoration:
+                                                  const InputDecoration(
+                                                    isDense: true,
+                                                    border: InputBorder.none,
+                                                    contentPadding:
+                                                    EdgeInsets.zero,
+                                                  ),
+                                                  onChanged: (value) {
+                                                    final parsed =
+                                                    double.tryParse(value);
+                                                    if (parsed != null) {
+                                                      setState(() {
+                                                        estimatedWeight = parsed
+                                                            .clamp(0.01, 10.0);
+                                                      });
+                                                    }
+                                                  },
+                                                  onSubmitted: (value) {
+                                                    final parsed =
+                                                    double.tryParse(value);
+                                                    setState(() {
+                                                      estimatedWeight =
+                                                          (parsed ?? 0.01)
+                                                              .clamp(0.01, 10.0);
+                                                      _weightController.text =
+                                                          estimatedWeight
+                                                              .toStringAsFixed(2);
+                                                    });
+                                                  },
                                                 ),
                                               ),
                                               const SizedBox(width: 4),
@@ -437,7 +817,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                 'kg',
                                                 style: TextStyle(
                                                   fontSize: 12,
-                                                  color: mutedText,
+                                                  color: AppColors.mutedText,
                                                   fontWeight: FontWeight.w700,
                                                 ),
                                               ),
@@ -445,7 +825,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                           ),
                                         ),
                                       ),
-                                      _RoundSmallButton(
+                                      RoundSmallButton(
                                         icon: Icons.add,
                                         onTap: _increaseWeight,
                                         isGreen: true,
@@ -456,27 +836,64 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                               ),
                               const SizedBox(width: 14),
                               Expanded(
-                                child: _ValueControlCard(
+                                child: ValueControlCard(
                                   title: 'QUANTITY',
                                   child: Row(
+                                    mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                     children: [
-                                      _RoundSmallButton(
+                                      RoundSmallButton(
                                         icon: Icons.remove,
                                         onTap: _decreaseQuantity,
                                       ),
                                       Expanded(
                                         child: Center(
-                                          child: Text(
-                                            '$quantity',
-                                            style: const TextStyle(
-                                              fontSize: 22,
-                                              fontWeight: FontWeight.w800,
-                                              color: darkText,
+                                          child: SizedBox(
+                                            width: 50,
+                                            child: TextField(
+                                              controller: _quantityController,
+                                              enabled: hasDetectedItem,
+                                              keyboardType:
+                                              TextInputType.number,
+                                              textAlign: TextAlign.center,
+                                              style: const TextStyle(
+                                                fontSize: 20,
+                                                fontWeight: FontWeight.w800,
+                                                color:
+                                                AppColors.scanDarkText,
+                                              ),
+                                              decoration:
+                                              const InputDecoration(
+                                                isDense: true,
+                                                border: InputBorder.none,
+                                                contentPadding:
+                                                EdgeInsets.zero,
+                                              ),
+                                              onChanged: (value) {
+                                                final parsed =
+                                                int.tryParse(value);
+                                                if (parsed != null) {
+                                                  setState(() {
+                                                    quantity =
+                                                        parsed.clamp(1, 99);
+                                                  });
+                                                }
+                                              },
+                                              onSubmitted: (value) {
+                                                final parsed =
+                                                int.tryParse(value);
+                                                setState(() {
+                                                  quantity =
+                                                      (parsed ?? 1).clamp(1, 99);
+                                                  _quantityController.text =
+                                                      quantity.toString();
+                                                });
+                                              },
                                             ),
                                           ),
                                         ),
                                       ),
-                                      _RoundSmallButton(
+                                      RoundSmallButton(
                                         icon: Icons.add,
                                         onTap: _increaseQuantity,
                                         isGreen: true,
@@ -493,17 +910,19 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                             width: double.infinity,
                             padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
                             decoration: BoxDecoration(
-                              color: lightGreen,
+                              color: AppColors.scanLightGreen,
                               borderRadius: BorderRadius.circular(16),
                               border: Border.all(
-                                color: const Color(0xFFB8E7D0),
+                                color: AppColors.impactBorder,
                               ),
                             ),
                             child: Row(
+                              mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
                               children: [
                                 const Icon(
                                   Icons.eco_outlined,
-                                  color: green,
+                                  color: AppColors.scanGreen,
                                   size: 22,
                                 ),
                                 const SizedBox(width: 10),
@@ -515,19 +934,18 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                       const Text(
                                         'IMPACT EARNED',
                                         style: TextStyle(
-                                          color: Color(0xFF8AA495),
-                                          fontSize: 10.5,
+                                          color: AppColors.impactLabel,
+                                          fontSize: 11,
                                           fontWeight: FontWeight.w800,
                                         ),
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        'Total CO₂ Saved:\n${totalCo2Saved.toStringAsFixed(2)} kg',
+                                        'Total CO₂ Saved: ${hasDetectedItem ? totalCo2Saved.toStringAsFixed(2) : '0.00'} kg',
                                         style: const TextStyle(
-                                          color: green,
-                                          fontSize: 22,
+                                          color: AppColors.scanGreen,
+                                          fontSize: 16,
                                           fontWeight: FontWeight.w800,
-                                          height: 1.15,
                                         ),
                                       ),
                                     ],
@@ -542,16 +960,31 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                             width: double.infinity,
                             height: 58,
                             child: ElevatedButton(
-                              onPressed: _addToRecycleCart,
+                              onPressed: (hasDetectedItem && !_isAddingToCart)
+                                  ? _addToRecycleCart
+                                  : null,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: green,
-                                foregroundColor: Colors.white,
+                                backgroundColor: hasDetectedItem
+                                    ? AppColors.scanGreen
+                                    : Colors.grey.shade300,
+                                foregroundColor: hasDetectedItem
+                                    ? AppColors.white
+                                    : Colors.grey.shade600,
                                 elevation: 0,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(20),
                                 ),
                               ),
-                              child: const Text(
+                              child: _isAddingToCart
+                                  ? const SizedBox(
+                                width: 24,
+                                height: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: AppColors.white,
+                                ),
+                              )
+                                  : const Text(
                                 'Add to Recycle Cart',
                                 style: TextStyle(
                                   fontSize: 18,
@@ -567,271 +1000,9 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                 );
               },
             ),
-
-            Positioned(
-              left: 22,
-              right: 22,
-              top: cameraControlsTop,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  _CircleIconButton(
-                    icon: flashEnabled ? Icons.flash_on : Icons.flash_off,
-                    onTap: _toggleFlash,
-                    size: sideButtonSize,
-                    iconSize: 24 * controlScale,
-                    backgroundColor: Colors.black.withOpacity(0.38),
-                    iconColor: Colors.white,
-                  ),
-                  GestureDetector(
-                    onTap: _captureImage,
-                    child: Container(
-                      width: mainButtonSize,
-                      height: mainButtonSize,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: Colors.white,
-                        border: Border.all(
-                          color: const Color(0xFF8E8E93),
-                          width: 4,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.15),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: Container(
-                          width: mainInnerSize,
-                          height: mainInnerSize,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.grey.shade100,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  _CircleIconButton(
-                    icon: Icons.cameraswitch_outlined,
-                    onTap: _switchCamera,
-                    size: sideButtonSize,
-                    iconSize: 24 * controlScale,
-                    backgroundColor: Colors.black.withOpacity(0.38),
-                    iconColor: Colors.white,
-                  ),
-                ],
-              ),
-            ),
           ],
         ),
       ),
     );
   }
-}
-
-class _ValueControlCard extends StatelessWidget {
-  final String title;
-  final Widget child;
-
-  const _ValueControlCard({
-    required this.title,
-    required this.child,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    const Color mutedText = Color(0xFF94A3B8);
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Text(
-              title,
-              style: const TextStyle(
-                color: mutedText,
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                letterSpacing: 0.2,
-              ),
-            ),
-            const SizedBox(width: 4),
-            if (title.contains('WEIGHT'))
-              const Icon(
-                Icons.help_outline_rounded,
-                size: 14,
-                color: mutedText,
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          height: 52,
-          child: child,
-        ),
-      ],
-    );
-  }
-}
-
-class _RoundSmallButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  final bool isGreen;
-
-  const _RoundSmallButton({
-    required this.icon,
-    required this.onTap,
-    this.isGreen = false,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final Color bg =
-    isGreen ? const Color(0xFF0AA36C) : const Color(0xFFF3F5F7);
-    final Color fg = isGreen ? Colors.white : const Color(0xFF6B7280);
-
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        width: 38,
-        height: 38,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: bg,
-        ),
-        child: Icon(icon, size: 20, color: fg),
-      ),
-    );
-  }
-}
-
-class _CircleIconButton extends StatelessWidget {
-  final IconData icon;
-  final VoidCallback onTap;
-  final double size;
-  final double iconSize;
-  final Color backgroundColor;
-  final Color iconColor;
-
-  const _CircleIconButton({
-    required this.icon,
-    required this.onTap,
-    this.size = 40,
-    this.iconSize = 22,
-    this.backgroundColor = const Color(0x66000000),
-    this.iconColor = Colors.white,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: backgroundColor,
-      shape: const CircleBorder(),
-      child: InkWell(
-        onTap: onTap,
-        customBorder: const CircleBorder(),
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Icon(icon, size: iconSize, color: iconColor),
-        ),
-      ),
-    );
-  }
-}
-
-class _ScanFrame extends StatelessWidget {
-  const _ScanFrame();
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      child: CustomPaint(
-        painter: _ScanFramePainter(),
-        child: const SizedBox.expand(),
-      ),
-    );
-  }
-}
-
-class _ScanFramePainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    const Color frameColor = Colors.white;
-    const double cornerLength = 22;
-    const double strokeWidth = 4;
-    const double radius = 18;
-
-    final Paint borderPaint = Paint()
-      ..color = Colors.white.withOpacity(0.85)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.2;
-
-    final RRect border = RRect.fromRectAndRadius(
-      Offset.zero & size,
-      const Radius.circular(radius),
-    );
-    canvas.drawRRect(border, borderPaint);
-
-    final Paint cornerPaint = Paint()
-      ..color = frameColor
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeWidth = strokeWidth;
-
-    canvas.drawLine(
-      const Offset(0, cornerLength),
-      const Offset(0, 0),
-      cornerPaint,
-    );
-    canvas.drawLine(
-      const Offset(0, 0),
-      const Offset(cornerLength, 0),
-      cornerPaint,
-    );
-
-    canvas.drawLine(
-      Offset(size.width - cornerLength, 0),
-      Offset(size.width, 0),
-      cornerPaint,
-    );
-    canvas.drawLine(
-      Offset(size.width, 0),
-      Offset(size.width, cornerLength),
-      cornerPaint,
-    );
-
-    canvas.drawLine(
-      Offset(0, size.height - cornerLength),
-      Offset(0, size.height),
-      cornerPaint,
-    );
-    canvas.drawLine(
-      Offset(0, size.height),
-      Offset(cornerLength, size.height),
-      cornerPaint,
-    );
-
-    canvas.drawLine(
-      Offset(size.width - cornerLength, size.height),
-      Offset(size.width, size.height),
-      cornerPaint,
-    );
-    canvas.drawLine(
-      Offset(size.width, size.height - cornerLength),
-      Offset(size.width, size.height),
-      cornerPaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
