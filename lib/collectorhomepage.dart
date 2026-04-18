@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../utils/app_colors.dart';
 import 'loginpage.dart';
+import 'pickupdetailspage.dart';
 
 class CollectorHomePage extends StatefulWidget {
   final String fullName;
@@ -28,7 +30,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
   bool isAssigningPickup = false;
   bool isLoggingOut = false;
 
-  Map<String, dynamic>? pickup;
+  List<Map<String, dynamic>> assignedPickups = [];
+  Map<String, dynamic>? selectedPickup;
+
   Timer? _trackingTimer;
 
   double? currentLatitude;
@@ -46,7 +50,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
   ];
 
   int? get pickupId {
-    final id = pickup?['id'];
+    final id = selectedPickup?['id'];
     if (id is int) return id;
     if (id is num) return id.toInt();
     return null;
@@ -72,7 +76,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
 
       await verifyCollectorRole();
       await loadCollectorCurrentLocationPreview();
-      await loadOrAssignPickup();
+      await loadAssignedPickups();
       await loadInitialLiveLocation();
     } catch (e) {
       debugPrint('Collector page error: $e');
@@ -130,43 +134,59 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
     }
   }
 
-  Future<void> loadOrAssignPickup() async {
+  Future<void> loadAssignedPickups() async {
     final user = supabase.auth.currentUser;
-    if (user == null) {
-      debugPrint('AUTO ASSIGN: currentUser is null');
-      return;
+    if (user == null) return;
+
+    try {
+      final response = await supabase
+          .from('pickup')
+          .select()
+          .eq('collector_user_id', user.id)
+          .inFilter('status', ['Assigned', 'On The Way', 'Arrived'])
+          .order('created_at', ascending: false);
+
+      final pickups = List<Map<String, dynamic>>.from(response);
+
+      if (!mounted) return;
+
+      Map<String, dynamic>? newSelected;
+
+      if (pickups.isEmpty) {
+        newSelected = null;
+      } else {
+        if (selectedPickup != null) {
+          final currentId = selectedPickup!['id'];
+          for (final p in pickups) {
+            if (p['id'] == currentId) {
+              newSelected = p;
+              break;
+            }
+          }
+        }
+        newSelected ??= pickups.first;
+      }
+
+      setState(() {
+        assignedPickups = pickups;
+        selectedPickup = newSelected;
+        selectedStatus = (selectedPickup?['status'] ?? 'Assigned').toString();
+      });
+    } catch (e) {
+      debugPrint('Load assigned pickups failed: $e');
+      rethrow;
     }
+  }
+
+  Future<void> assignPickupNow() async {
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
 
     setState(() {
       isAssigningPickup = true;
     });
 
     try {
-      debugPrint('AUTO ASSIGN: collector user id = ${user.id}');
-
-      // 1. existing active pickup
-      final existingPickup = await supabase
-          .from('pickup')
-          .select()
-          .eq('collector_user_id', user.id)
-          .inFilter('status', ['Assigned', 'On The Way', 'Arrived'])
-          .order('created_at', ascending: false)
-          .limit(1)
-          .maybeSingle();
-
-      debugPrint('AUTO ASSIGN: existingPickup = $existingPickup');
-
-      if (existingPickup != null) {
-        if (!mounted) return;
-        setState(() {
-          pickup = Map<String, dynamic>.from(existingPickup);
-          selectedStatus = (pickup?['status'] ?? 'Assigned').toString();
-        });
-        debugPrint('AUTO ASSIGN: using existing assigned pickup');
-        return;
-      }
-
-      // 2. find one unassigned scheduled pickup
       final availablePickup = await supabase
           .from('pickup')
           .select()
@@ -176,19 +196,15 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           .limit(1)
           .maybeSingle();
 
-      debugPrint('AUTO ASSIGN: availablePickup = $availablePickup');
-
       if (availablePickup == null) {
         if (!mounted) return;
-        setState(() {
-          pickup = null;
-        });
-        debugPrint('AUTO ASSIGN: no available pickup found');
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('No available pickup found')),
+        );
         return;
       }
 
-      // 3. assign it
-      final assignedPickup = await supabase
+      final assigned = await supabase
           .from('pickup')
           .update({
         'collector_user_id': user.id,
@@ -200,42 +216,36 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           .select()
           .maybeSingle();
 
-      debugPrint('AUTO ASSIGN: assignedPickup = $assignedPickup');
-
       if (!mounted) return;
 
-      if (assignedPickup != null) {
-        setState(() {
-          pickup = Map<String, dynamic>.from(assignedPickup);
-          selectedStatus = (pickup?['status'] ?? 'Assigned').toString();
-        });
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Pickup #${assignedPickup['id']} assigned to you'),
-          ),
-        );
-      } else {
-        setState(() {
-          pickup = null;
-        });
-
+      if (assigned == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text(
-              'Auto assign failed. Usually this means RLS/update permission blocked it.',
+              'Assign failed. Usually this means RLS/update permission blocked it.',
             ),
           ),
         );
+        return;
       }
-    } catch (e) {
-      debugPrint('AUTO ASSIGN ERROR: $e');
 
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Auto assign error: $e')),
-        );
-      }
+      await loadAssignedPickups();
+
+      setState(() {
+        selectedPickup = Map<String, dynamic>.from(assigned);
+        selectedStatus = (selectedPickup?['status'] ?? 'Assigned').toString();
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Pickup #${assigned['id']} assigned to you')),
+      );
+    } catch (e) {
+      debugPrint('ASSIGN PICKUP ERROR: $e');
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Assign pickup error: $e')),
+      );
     } finally {
       if (!mounted) return;
       setState(() {
@@ -244,9 +254,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
     }
   }
 
-  Future<void> refreshPickup() async {
+  Future<void> refreshSelectedPickup() async {
     if (pickupId == null) {
-      await loadOrAssignPickup();
+      await loadAssignedPickups();
       return;
     }
 
@@ -259,34 +269,43 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
 
       if (!mounted) return;
 
-      if (refreshed != null) {
-        setState(() {
-          pickup = Map<String, dynamic>.from(refreshed);
-          selectedStatus = (pickup?['status'] ?? selectedStatus).toString();
-        });
+      if (refreshed == null) {
+        await loadAssignedPickups();
+        return;
       }
+
+      setState(() {
+        selectedPickup = Map<String, dynamic>.from(refreshed);
+        selectedStatus = (selectedPickup?['status'] ?? selectedStatus).toString();
+      });
+
+      await loadAssignedPickups();
     } catch (e) {
-      debugPrint('Refresh pickup failed: $e');
+      debugPrint('Refresh selected pickup failed: $e');
     }
   }
 
   Future<void> loadInitialLiveLocation() async {
     if (pickupId == null) return;
 
-    final response = await supabase
-        .from('pickup_live_location')
-        .select()
-        .eq('pickup_id', pickupId!)
-        .maybeSingle();
+    try {
+      final response = await supabase
+          .from('pickup_live_location')
+          .select()
+          .eq('pickup_id', pickupId!)
+          .maybeSingle();
 
-    if (response == null || !mounted) return;
+      if (response == null || !mounted) return;
 
-    setState(() {
-      currentLatitude = (response['latitude'] as num?)?.toDouble();
-      currentLongitude = (response['longitude'] as num?)?.toDouble();
-      currentHeading = (response['heading'] as num?)?.toDouble();
-      currentSpeed = (response['speed'] as num?)?.toDouble();
-    });
+      setState(() {
+        currentLatitude = (response['latitude'] as num?)?.toDouble();
+        currentLongitude = (response['longitude'] as num?)?.toDouble();
+        currentHeading = (response['heading'] as num?)?.toDouble();
+        currentSpeed = (response['speed'] as num?)?.toDouble();
+      });
+    } catch (e) {
+      debugPrint('Load live location failed: $e');
+    }
   }
 
   Future<bool> ensureLocationPermission() async {
@@ -360,7 +379,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
   Future<void> startLiveTracking() async {
     if (pickupId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No pickup available')),
+        const SnackBar(content: Text('Please select a pickup first')),
       );
       return;
     }
@@ -433,8 +452,10 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
 
       setState(() {
         selectedStatus = newStatus;
-        pickup?['status'] = newStatus;
+        selectedPickup?['status'] = newStatus;
       });
+
+      await loadAssignedPickups();
 
       if (showSnackBar) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -452,6 +473,23 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         isUpdatingStatus = false;
       });
     }
+  }
+
+  Future<void> openPickupDetails() async {
+    if (pickupId == null) return;
+
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PickupDetailsPage(
+          pickupId: pickupId!,
+        ),
+      ),
+    );
+
+    await loadAssignedPickups();
+    await refreshSelectedPickup();
+    await loadInitialLiveLocation();
   }
 
   Future<void> logout() async {
@@ -504,6 +542,16 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
       default:
         return AppColors.primaryGreen;
     }
+  }
+
+  void selectPickup(Map<String, dynamic> pickup) async {
+    setState(() {
+      selectedPickup = pickup;
+      selectedStatus = (pickup['status'] ?? 'Assigned').toString();
+      isTracking = false;
+    });
+
+    await loadInitialLiveLocation();
   }
 
   Widget buildHeader(double scale) {
@@ -570,7 +618,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
                     ? null
                     : () async {
                   await loadCollectorCurrentLocationPreview();
-                  await loadOrAssignPickup();
+                  await loadAssignedPickups();
+                  await refreshSelectedPickup();
                   await loadInitialLiveLocation();
                 },
                 borderRadius: BorderRadius.circular(rw(18)),
@@ -637,9 +686,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
                 SizedBox(width: rw(6)),
                 Expanded(
                   child: Text(
-                    pickupId == null
-                        ? 'No active pickup'
-                        : 'Current Pickup: #PCK-$pickupId',
+                    selectedPickup == null
+                        ? 'No pickup selected'
+                        : 'Selected Pickup: #PCK-${selectedPickup!['id']}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -652,6 +701,198 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildAssignedPickupCard(Map<String, dynamic> pickup, double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    final bool isSelected = selectedPickup?['id'] == pickup['id'];
+    final status = (pickup['status'] ?? 'Assigned').toString();
+    final address = (pickup['address'] ?? '-').toString();
+    final date = (pickup['pickup_date'] ?? '-').toString();
+    final timeSlot = (pickup['time_slot'] ?? '-').toString();
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(rw(18)),
+      onTap: () => selectPickup(pickup),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        margin: EdgeInsets.only(bottom: rw(10)),
+        padding: EdgeInsets.all(rw(14)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(rw(18)),
+          border: Border.all(
+            color: isSelected
+                ? AppColors.primaryGreen
+                : const Color(0xFFF1F5F9),
+            width: isSelected ? 1.4 : 1.0,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.04),
+              blurRadius: rw(10),
+              offset: Offset(0, rw(4)),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: rw(42),
+              height: rw(42),
+              decoration: BoxDecoration(
+                color: getStatusColor(status).withOpacity(0.12),
+                borderRadius: BorderRadius.circular(rw(14)),
+              ),
+              child: Icon(
+                Icons.local_shipping_outlined,
+                color: getStatusColor(status),
+                size: rw(20),
+              ),
+            ),
+            SizedBox(width: rw(12)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          '#PCK-${pickup['id']}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: rf(13),
+                            fontWeight: FontWeight.w800,
+                            color: const Color(0xFF1F2937),
+                          ),
+                        ),
+                      ),
+                      Container(
+                        padding: EdgeInsets.symmetric(
+                          horizontal: rw(8),
+                          vertical: rw(4),
+                        ),
+                        decoration: BoxDecoration(
+                          color: getStatusColor(status).withOpacity(0.10),
+                          borderRadius: BorderRadius.circular(rw(10)),
+                        ),
+                        child: Text(
+                          status,
+                          style: TextStyle(
+                            fontSize: rf(10),
+                            fontWeight: FontWeight.w800,
+                            color: getStatusColor(status),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  SizedBox(height: rw(6)),
+                  Text(
+                    address,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: rf(11.5),
+                      color: const Color(0xFF64748B),
+                      height: 1.3,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(height: rw(6)),
+                  Text(
+                    '$date • $timeSlot',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: rf(10.5),
+                      color: const Color(0xFF94A3B8),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget buildAssignedPickupsSection(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return Container(
+      width: double.infinity,
+      padding: EdgeInsets.all(rw(14)),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(rw(20)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: rw(12),
+            offset: Offset(0, rw(5)),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Assigned Pickups',
+                  style: TextStyle(
+                    fontSize: rf(15),
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Container(
+                padding: EdgeInsets.symmetric(
+                  horizontal: rw(8),
+                  vertical: rw(4),
+                ),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFECFDF5),
+                  borderRadius: BorderRadius.circular(rw(10)),
+                ),
+                child: Text(
+                  '${assignedPickups.length}',
+                  style: TextStyle(
+                    fontSize: rf(10.5),
+                    fontWeight: FontWeight.w800,
+                    color: AppColors.primaryGreen,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          SizedBox(height: rw(12)),
+          if (assignedPickups.isEmpty)
+            Text(
+              'No assigned pickups yet.',
+              style: TextStyle(
+                fontSize: rf(13),
+                fontWeight: FontWeight.w600,
+                color: const Color(0xFF64748B),
+              ),
+            )
+          else
+            ...assignedPickups.map(
+                  (pickup) => buildAssignedPickupCard(pickup, scale),
+            ),
         ],
       ),
     );
@@ -697,12 +938,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
                   borderRadius: BorderRadius.circular(rw(16)),
                 ),
               ),
-              onPressed: isAssigningPickup
-                  ? null
-                  : () async {
-                await loadOrAssignPickup();
-                await loadInitialLiveLocation();
-              },
+              onPressed: isAssigningPickup ? null : assignPickupNow,
               icon: isAssigningPickup
                   ? SizedBox(
                 width: rw(16),
@@ -722,6 +958,22 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
               ),
             ),
           ),
+          SizedBox(height: rw(10)),
+          SizedBox(
+            width: double.infinity,
+            height: rw(42),
+            child: OutlinedButton.icon(
+              onPressed: pickupId == null ? null : openPickupDetails,
+              icon: Icon(Icons.open_in_new, size: rw(16)),
+              label: Text(
+                'View Selected Pickup Details',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: rf(12),
+                ),
+              ),
+            ),
+          ),
         ],
       ),
     );
@@ -731,7 +983,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
-    final currentStatus = (pickup?['status'] ?? selectedStatus).toString();
+    final currentStatus = (selectedPickup?['status'] ?? selectedStatus).toString();
 
     return Container(
       width: double.infinity,
@@ -747,9 +999,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           ),
         ],
       ),
-      child: pickup == null
+      child: selectedPickup == null
           ? Text(
-        'No pickup available right now.',
+        'Please assign or select a pickup first.',
         style: TextStyle(
           fontSize: rf(13),
           fontWeight: FontWeight.w600,
@@ -760,7 +1012,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Pickup Status',
+            'Selected Pickup Status',
             style: TextStyle(
               fontSize: rf(15),
               fontWeight: FontWeight.w800,
@@ -952,7 +1204,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
                         borderRadius: BorderRadius.circular(rw(16)),
                       ),
                     ),
-                    onPressed: (pickup == null || isTracking)
+                    onPressed: (selectedPickup == null || isTracking)
                         ? null
                         : startLiveTracking,
                     icon: Icon(Icons.play_arrow_rounded, size: rw(18)),
@@ -994,7 +1246,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           ),
           SizedBox(height: rw(10)),
           Text(
-            'When tracking is ON, current GPS will be captured every 5 seconds and uploaded to Supabase.',
+            'Tracking works for the currently selected pickup only.',
             style: TextStyle(
               fontSize: rf(10.5),
               color: const Color(0xFF64748B),
@@ -1024,9 +1276,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           ),
         ],
       ),
-      child: pickup == null
+      child: selectedPickup == null
           ? Text(
-        'No pickup found.',
+        'No pickup selected.',
         style: TextStyle(
           fontSize: rf(13),
           fontWeight: FontWeight.w600,
@@ -1037,7 +1289,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Pickup Info',
+            'Selected Pickup Info',
             style: TextStyle(
               fontSize: rf(15),
               fontWeight: FontWeight.w800,
@@ -1047,42 +1299,44 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           _infoRow(
             icon: Icons.confirmation_number_outlined,
             label: 'Pickup ID',
-            value: '#PCK-${pickup?['id']}',
+            value: '#PCK-${selectedPickup?['id']}',
             scale: scale,
           ),
           SizedBox(height: rw(10)),
           _infoRow(
             icon: Icons.location_city_outlined,
             label: 'Address',
-            value: (pickup?['address'] ?? '-').toString(),
+            value: (selectedPickup?['address'] ?? '-').toString(),
             scale: scale,
           ),
           SizedBox(height: rw(10)),
           _infoRow(
             icon: Icons.calendar_today_outlined,
             label: 'Pickup Date',
-            value: (pickup?['pickup_date'] ?? '-').toString(),
+            value: (selectedPickup?['pickup_date'] ?? '-').toString(),
             scale: scale,
           ),
           SizedBox(height: rw(10)),
           _infoRow(
             icon: Icons.access_time_outlined,
             label: 'Time Slot',
-            value: (pickup?['time_slot'] ?? '-').toString(),
+            value: (selectedPickup?['time_slot'] ?? '-').toString(),
             scale: scale,
           ),
           SizedBox(height: rw(10)),
           _infoRow(
             icon: Icons.scale_outlined,
             label: 'Total Weight',
-            value: '${pickup?['total_weight'] ?? 0} kg',
+            value:
+            '${(selectedPickup?['total_weight'] ?? 0).toDouble().toStringAsFixed(2)} kg',
             scale: scale,
           ),
           SizedBox(height: rw(10)),
           _infoRow(
             icon: Icons.eco_outlined,
             label: 'CO2 Reduction',
-            value: '+${pickup?['total_co2_reduction'] ?? 0}',
+            value:
+            '+${(selectedPickup?['total_co2_reduction'] ?? 0).toDouble().toStringAsFixed(2)}',
             scale: scale,
           ),
         ],
@@ -1096,8 +1350,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
     required String value,
     required double scale,
   }) {
-    double rw(double value) => value * scale;
-    double rf(double value) => value * scale;
+    double rw(double value2) => value2 * scale;
+    double rf(double value2) => value2 * scale;
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1149,14 +1403,16 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
             : RefreshIndicator(
           onRefresh: () async {
             await loadCollectorCurrentLocationPreview();
-            await loadOrAssignPickup();
-            await refreshPickup();
+            await loadAssignedPickups();
+            await refreshSelectedPickup();
             await loadInitialLiveLocation();
           },
           child: ListView(
             padding: EdgeInsets.fromLTRB(rw(16), rw(16), rw(16), rw(22)),
             children: [
               buildHeader(scale),
+              SizedBox(height: rw(14)),
+              buildAssignedPickupsSection(scale),
               SizedBox(height: rw(14)),
               buildActionCard(scale),
               SizedBox(height: rw(14)),

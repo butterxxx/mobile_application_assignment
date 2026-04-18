@@ -21,6 +21,18 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
   List<Map<String, dynamic>> pickupHistory = [];
   int cartItemCount = 0;
 
+  static const List<String> activeStatuses = [
+    'Scheduled',
+    'Assigned',
+    'On The Way',
+    'Arrived',
+  ];
+
+  static const List<String> historyStatuses = [
+    'Completed',
+    'Cancelled',
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -73,16 +85,13 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
 
     setState(() {
       activePickups = allPickups.where((item) {
-        final status = (item['status'] ?? '').toString();
-        return status == 'Scheduled' ||
-            status == 'In Progress' ||
-            status == 'Out for Pickup' ||
-            status == 'Collected';
+        final status = (item['status'] ?? '').toString().trim();
+        return activeStatuses.contains(status);
       }).toList();
 
       pickupHistory = allPickups.where((item) {
-        final status = (item['status'] ?? '').toString();
-        return status == 'Completed' || status == 'Cancelled';
+        final status = (item['status'] ?? '').toString().trim();
+        return historyStatuses.contains(status);
       }).toList();
     });
   }
@@ -160,6 +169,31 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
   String get cartCountText {
     if (cartItemCount == 1) return '1 item';
     return '$cartItemCount items';
+  }
+
+  Color getStatusColor(String status) {
+    switch (status) {
+      case 'Scheduled':
+        return const Color(0xFF64748B);
+      case 'Assigned':
+        return const Color(0xFF8B5CF6);
+      case 'On The Way':
+        return const Color(0xFF2563EB);
+      case 'Arrived':
+        return const Color(0xFF10B981);
+      case 'Completed':
+        return const Color(0xFF059669);
+      case 'Cancelled':
+        return Colors.redAccent;
+      default:
+        return AppColors.primaryGreen;
+    }
+  }
+
+  String buildCardSubtitle(Map<String, dynamic> pickup) {
+    final date = (pickup['pickup_date'] ?? '-').toString();
+    final timeSlot = (pickup['time_slot'] ?? '').toString();
+    return '$date ${timeSlot.isEmpty ? '' : '• $timeSlot'}'.trim();
   }
 
   Widget buildTopCard(double scale) {
@@ -337,13 +371,8 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
-    final trackingStage =
-    (pickup['tracking_stage'] ?? pickup['status'] ?? 'Scheduled')
-        .toString();
-
-    final dateText =
-    '${pickup['pickup_date'] ?? '-'} ${pickup['time_slot'] ?? ''}'.trim();
-
+    final status = (pickup['status'] ?? 'Scheduled').toString();
+    final dateText = buildCardSubtitle(pickup);
     final photoUrl = (pickup['proof_photo_url'] ?? '').toString();
 
     return InkWell(
@@ -391,11 +420,11 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                         borderRadius: BorderRadius.circular(rw(12)),
                       ),
                       child: Text(
-                        trackingStage.toUpperCase(),
+                        status.toUpperCase(),
                         style: TextStyle(
                           fontSize: rf(9.5),
                           fontWeight: FontWeight.w800,
-                          color: AppColors.primaryGreen,
+                          color: getStatusColor(status),
                         ),
                       ),
                     ),
@@ -458,7 +487,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                   ),
                   SizedBox(height: rw(4)),
                   Text(
-                    'Scheduled: $dateText',
+                    dateText,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -564,7 +593,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                   ),
                   SizedBox(height: rw(4)),
                   Text(
-                    '$status • ${pickup['pickup_date']}',
+                    '$status • ${(pickup['pickup_date'] ?? '').toString()}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -616,8 +645,9 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
           Icon(
             icon,
             size: 22 * scale,
-            color:
-            isSelected ? AppColors.primaryGreen : const Color(0xFF94A3B8),
+            color: isSelected
+                ? AppColors.primaryGreen
+                : const Color(0xFF94A3B8),
           ),
           SizedBox(height: 3 * scale),
           Text(
@@ -816,7 +846,16 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                     SizedBox(
                       height: rw(225),
                       child: activePickups.isEmpty
-                          ? const Center(child: Text('No active pickups'))
+                          ? Center(
+                        child: Text(
+                          'No active pickups',
+                          style: TextStyle(
+                            fontSize: rf(13),
+                            color: const Color(0xFF64748B),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
                           : ListView.builder(
                         scrollDirection: Axis.horizontal,
                         itemCount: activePickups.length,
@@ -855,7 +894,16 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                     ),
                     SizedBox(height: rw(12)),
                     if (pickupHistory.isEmpty)
-                      const Center(child: Text('No pickup history'))
+                      Center(
+                        child: Text(
+                          'No pickup history',
+                          style: TextStyle(
+                            fontSize: rf(13),
+                            color: const Color(0xFF64748B),
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      )
                     else
                       ...pickupHistory.map(
                             (pickup) => buildHistoryCard(pickup, scale),
