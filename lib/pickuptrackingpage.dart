@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
+import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_colors.dart';
@@ -31,6 +33,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
 
   Timer? _refreshTimer;
   bool _didFitMapOnce = false;
+
+  List<LatLng> routePoints = [];
 
   final List<Map<String, String>> trackingSteps = const [
     {
@@ -104,6 +108,7 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
           pickup = null;
           liveLocation = null;
           collectorProfile = null;
+          routePoints = [];
         });
         return;
       }
@@ -144,6 +149,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
         collectorProfile = collectorMap;
       });
 
+      await fetchRoutePolyline();
+
       if (fitMap) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           _fitMapToPoints();
@@ -161,6 +168,72 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
           isLoading = false;
         });
       }
+    }
+  }
+
+  Future<void> fetchRoutePolyline() async {
+    if (collectorPoint == null || pickupPoint == null) {
+      if (!mounted) return;
+      setState(() {
+        routePoints = [];
+      });
+      return;
+    }
+
+    try {
+      final url = Uri.parse(
+        'https://router.project-osrm.org/route/v1/driving/'
+            '${collectorPoint!.longitude},${collectorPoint!.latitude};'
+            '${pickupPoint!.longitude},${pickupPoint!.latitude}'
+            '?overview=full&geometries=geojson',
+      );
+
+      final response = await http.get(url);
+
+      if (response.statusCode != 200) {
+        throw Exception('Route API failed with ${response.statusCode}');
+      }
+
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      final routes = data['routes'] as List<dynamic>?;
+
+      if (routes == null || routes.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          routePoints = [];
+        });
+        return;
+      }
+
+      final geometry = routes.first['geometry'] as Map<String, dynamic>?;
+      final coordinates = geometry?['coordinates'] as List<dynamic>?;
+
+      if (coordinates == null || coordinates.isEmpty) {
+        if (!mounted) return;
+        setState(() {
+          routePoints = [];
+        });
+        return;
+      }
+
+      final points = coordinates.map<LatLng>((coord) {
+        final pair = coord as List<dynamic>;
+        final lon = (pair[0] as num).toDouble();
+        final lat = (pair[1] as num).toDouble();
+        return LatLng(lat, lon);
+      }).toList();
+
+      if (!mounted) return;
+      setState(() {
+        routePoints = points;
+      });
+    } catch (e) {
+      debugPrint('Failed to fetch route polyline: $e');
+
+      if (!mounted) return;
+      setState(() {
+        routePoints = [];
+      });
     }
   }
 
@@ -210,12 +283,6 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     return (value as num).toDouble();
   }
 
-  double? get collectorSpeed {
-    final value = liveLocation?['speed'];
-    if (value == null) return null;
-    return (value as num).toDouble();
-  }
-
   LatLng? get pickupPoint {
     if (pickupLatitude == null || pickupLongitude == null) return null;
     return LatLng(pickupLatitude!, pickupLongitude!);
@@ -226,53 +293,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     return LatLng(collectorLatitude!, collectorLongitude!);
   }
 
-  List<LatLng> get routePoints {
-    final points = <LatLng>[];
-    if (collectorPoint != null) points.add(collectorPoint!);
-    if (pickupPoint != null) points.add(pickupPoint!);
-    return points;
-  }
-
-  double? get distanceKm {
-    if (pickupLatitude == null ||
-        pickupLongitude == null ||
-        collectorLatitude == null ||
-        collectorLongitude == null) {
-      return null;
-    }
-
-    return _calculateDistanceKm(
-      pickupLatitude!,
-      pickupLongitude!,
-      collectorLatitude!,
-      collectorLongitude!,
-    );
-  }
-
-  String get etaText {
-    final distance = distanceKm;
-    final speed = collectorSpeed;
-
-    if (pickupStatus == 'Completed') return 'Pickup completed';
-    if (pickupStatus == 'Arrived') return 'Collector has arrived';
-    if (pickupStatus == 'Assigned') return 'Collector assigned';
-    if (pickupStatus == 'Scheduled') return 'Waiting for collector';
-    if (distance == null) return 'Live location unavailable';
-
-    final speedKmh = (speed ?? 0) * 3.6;
-
-    if (speedKmh < 3) {
-      if (distance < 0.2) return 'Nearby';
-      return '${distance.toStringAsFixed(2)} km away';
-    }
-
-    final etaMinutes = (distance / speedKmh) * 60;
-
-    if (etaMinutes < 1) return 'Less than 1 min away';
-    if (etaMinutes < 60) return '${etaMinutes.ceil()} mins to arrival';
-
-    final etaHours = etaMinutes / 60;
-    return '${etaHours.toStringAsFixed(1)} hrs to arrival';
+  double _degToRad(double deg) {
+    return deg * (math.pi / 180);
   }
 
   double _calculateDistanceKm(
@@ -297,14 +319,29 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     return earthRadiusKm * c;
   }
 
-  double _degToRad(double deg) {
-    return deg * (math.pi / 180);
+  double? get distanceKm {
+    if (pickupLatitude == null ||
+        pickupLongitude == null ||
+        collectorLatitude == null ||
+        collectorLongitude == null) {
+      return null;
+    }
+
+    return _calculateDistanceKm(
+      pickupLatitude!,
+      pickupLongitude!,
+      collectorLatitude!,
+      collectorLongitude!,
+    );
   }
 
   void _fitMapToPoints() {
-    final points = <LatLng>[];
-    if (pickupPoint != null) points.add(pickupPoint!);
-    if (collectorPoint != null) points.add(collectorPoint!);
+    final points = routePoints.isNotEmpty
+        ? routePoints
+        : <LatLng>[
+      if (pickupPoint != null) pickupPoint!,
+      if (collectorPoint != null) collectorPoint!,
+    ];
 
     if (points.isEmpty) return;
 
@@ -339,12 +376,6 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     );
 
     _didFitMapOnce = true;
-  }
-
-  String formatSpeed(double? speedInMeterPerSecond) {
-    if (speedInMeterPerSecond == null) return '-';
-    final kmh = speedInMeterPerSecond * 3.6;
-    return '${kmh.toStringAsFixed(1)} km/h';
   }
 
   Color getStatusColor(String status) {
@@ -382,8 +413,6 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
 
   Widget buildMapSection(double scale) {
     double rw(double v) => v * scale;
-    double rf(double v) => v * scale;
-
     final statusColor = getStatusColor(pickupStatus);
 
     return Container(
@@ -399,14 +428,12 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
           ),
         ],
       ),
-      child: Column(
+      child: Stack(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.vertical(
-              top: Radius.circular(rw(24)),
-            ),
+            borderRadius: BorderRadius.circular(rw(24)),
             child: SizedBox(
-              height: rw(250),
+              height: rw(300),
               child: FlutterMap(
                 mapController: _mapController,
                 options: MapOptions(
@@ -478,10 +505,10 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                   color: Colors.white,
                                   borderRadius: BorderRadius.circular(rw(10)),
                                 ),
-                                child: Text(
+                                child: const Text(
                                   'Pickup',
                                   style: TextStyle(
-                                    fontSize: rf(10),
+                                    fontSize: 10,
                                     fontWeight: FontWeight.w700,
                                   ),
                                 ),
@@ -506,7 +533,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                 ),
                                 SizedBox(height: rw(4)),
                                 Transform.rotate(
-                                  angle: -((collectorHeading ?? 0) * math.pi / 180),
+                                  angle:
+                                  -((collectorHeading ?? 0) * math.pi / 180),
                                   child: Container(
                                     padding: EdgeInsets.symmetric(
                                       horizontal: rw(8),
@@ -514,12 +542,13 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                     ),
                                     decoration: BoxDecoration(
                                       color: Colors.white,
-                                      borderRadius: BorderRadius.circular(rw(10)),
+                                      borderRadius:
+                                      BorderRadius.circular(rw(10)),
                                     ),
-                                    child: Text(
+                                    child: const Text(
                                       'Collector',
                                       style: TextStyle(
-                                        fontSize: rf(10),
+                                        fontSize: 10,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
@@ -535,161 +564,26 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
               ),
             ),
           ),
-          Container(
-            width: double.infinity,
-            padding: EdgeInsets.all(rw(16)),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  statusColor.withOpacity(0.10),
-                  Colors.white,
-                ],
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
+          Positioned(
+            top: rw(14),
+            right: rw(14),
+            child: Container(
+              padding: EdgeInsets.symmetric(
+                horizontal: rw(10),
+                vertical: rw(6),
               ),
-              borderRadius: BorderRadius.vertical(
-                bottom: Radius.circular(rw(24)),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.92),
+                borderRadius: BorderRadius.circular(rw(12)),
               ),
-            ),
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.route_outlined,
-                      color: statusColor,
-                      size: rw(20),
-                    ),
-                    SizedBox(width: rw(8)),
-                    Expanded(
-                      child: Text(
-                        'Live Tracking Overview',
-                        style: TextStyle(
-                          fontSize: rf(15),
-                          fontWeight: FontWeight.w800,
-                          color: const Color(0xFF1F2937),
-                        ),
-                      ),
-                    ),
-                    Container(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: rw(10),
-                        vertical: rw(5),
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.14),
-                        borderRadius: BorderRadius.circular(rw(12)),
-                      ),
-                      child: Text(
-                        pickupStatus,
-                        style: TextStyle(
-                          fontSize: rf(10.5),
-                          fontWeight: FontWeight.w800,
-                          color: statusColor,
-                        ),
-                      ),
-                    ),
-                  ],
+              child: Text(
+                pickupStatus,
+                style: TextStyle(
+                  fontSize: 11 * scale,
+                  fontWeight: FontWeight.w800,
+                  color: statusColor,
                 ),
-                SizedBox(height: rw(14)),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _metricBox(
-                        icon: Icons.location_pin,
-                        label: 'Distance',
-                        value: distanceKm == null
-                            ? '-'
-                            : '${distanceKm!.toStringAsFixed(2)} km',
-                        scale: scale,
-                      ),
-                    ),
-                    SizedBox(width: rw(10)),
-                    Expanded(
-                      child: _metricBox(
-                        icon: Icons.access_time,
-                        label: 'ETA',
-                        value: etaText,
-                        scale: scale,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: rw(10)),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _metricBox(
-                        icon: Icons.speed,
-                        label: 'Speed',
-                        value: formatSpeed(collectorSpeed),
-                        scale: scale,
-                      ),
-                    ),
-                    SizedBox(width: rw(10)),
-                    Expanded(
-                      child: _metricBox(
-                        icon: Icons.explore_outlined,
-                        label: 'Heading',
-                        value: collectorHeading == null
-                            ? '-'
-                            : '${collectorHeading!.toStringAsFixed(1)}°',
-                        scale: scale,
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metricBox({
-    required IconData icon,
-    required String label,
-    required String value,
-    required double scale,
-  }) {
-    double rw(double v) => v * scale;
-    double rf(double v) => v * scale;
-
-    return Container(
-      padding: EdgeInsets.all(rw(12)),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF8FAFC),
-        borderRadius: BorderRadius.circular(rw(16)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(
-            icon,
-            size: rw(18),
-            color: AppColors.primaryGreen,
-          ),
-          SizedBox(height: rw(8)),
-          Text(
-            label.toUpperCase(),
-            style: TextStyle(
-              fontSize: rf(9.5),
-              color: const Color(0xFF94A3B8),
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
-            ),
-          ),
-          SizedBox(height: rw(4)),
-          Text(
-            value,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: rf(12),
-              fontWeight: FontWeight.w700,
-              color: const Color(0xFF1F2937),
-              height: 1.3,
+              ),
             ),
           ),
         ],
