@@ -443,7 +443,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         isUpdatingStatus = true;
       });
 
-      // 1. 如果要完成，先取 pickup 当前资料
+      //get current pickup info
       Map<String, dynamic>? pickupData;
 
       if (newStatus == 'Completed') {
@@ -457,9 +457,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           throw Exception('Pickup not found');
         }
 
-        final alreadyReleased = pickupData['co2_released'] == true;
-        if (alreadyReleased) {
-          throw Exception('CO2 already released for this pickup');
+        if (pickupData['co2_released'] == true) {
+          throw Exception('CO₂ already released for this pickup');
         }
       }
 
@@ -469,12 +468,13 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           .update({'status': newStatus})
           .eq('id', pickupId!);
 
-      // 3. 如果 completed，就 release co2 给 user
+      // 3. if completed, from pickup take co2, add to user profile
       if (newStatus == 'Completed' && pickupData != null) {
         final userId = pickupData['user_id'];
         final pickupCo2 = (pickupData['total_co2_reduction'] ?? 0).toDouble();
 
-        if (userId != null) {
+        if (userId != null && pickupCo2 > 0) {
+          //read current co2
           final profile = await supabase
               .from('profiles')
               .select('co2reduction')
@@ -484,10 +484,12 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           final currentCo2 = (profile?['co2reduction'] ?? 0).toDouble();
           final newTotal = currentCo2 + pickupCo2;
 
+          // update profile co2
           await supabase
               .from('profiles')
               .update({'co2reduction': newTotal})
               .eq('id', userId);
+
 
           await supabase
               .from('pickup')
