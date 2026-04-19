@@ -474,22 +474,13 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         final pickupCo2 = (pickupData['total_co2_reduction'] ?? 0).toDouble();
 
         if (userId != null && pickupCo2 > 0) {
-          //read current co2
-          final profile = await supabase
-              .from('profiles')
-              .select('co2reduction')
-              .eq('id', userId)
-              .maybeSingle();
-
-          final currentCo2 = (profile?['co2reduction'] ?? 0).toDouble();
-          final newTotal = currentCo2 + pickupCo2;
-
-          // update profile co2
-          await supabase
-              .from('profiles')
-              .update({'co2reduction': newTotal})
-              .eq('id', userId);
-
+          await supabase.rpc(
+            'add_profile_co2',
+            params: {
+              'p_user_id': userId,
+              'p_amount': pickupCo2,
+            },
+          );
 
           await supabase
               .from('pickup')
