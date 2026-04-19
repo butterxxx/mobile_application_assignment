@@ -6,6 +6,7 @@ import 'scanrecyclepage.dart';
 import 'addtocartpage.dart';
 import 'pickupcenterpage.dart';
 import 'nearby_recycle_map_page.dart';
+import 'leaderboardpage.dart';
 
 class HomePage extends StatefulWidget {
   final String fullName;
@@ -133,6 +134,15 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute(
         builder: (_) => const NearbyRecycleMapPage(),
+      ),
+    );
+  }
+
+  void openLeaderboardPage() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const LeaderboardPage(),
       ),
     );
   }
@@ -291,189 +301,192 @@ class _HomePageState extends State<HomePage> {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
-    return Container(
-      width: double.infinity,
-      padding: EdgeInsets.all(rw(16)),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(rw(24)),
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFF0A7A53),
-            Color(0xFF005E46),
+    return GestureDetector(
+      onTap: openLeaderboardPage,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(rw(16)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(rw(24)),
+          gradient: const LinearGradient(
+            colors: [
+              Color(0xFF0A7A53),
+              Color(0xFF005E46),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.green.withOpacity(0.25),
+              blurRadius: rw(12),
+              offset: Offset(0, rw(6)),
+            ),
           ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
         ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.green.withOpacity(0.25),
-            blurRadius: rw(12),
-            offset: Offset(0, rw(6)),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Text(
-                "SUSTAINABILITY\nSTATUS",
-                style: TextStyle(
-                  color: const Color(0xFF98D7B9),
-                  fontSize: rf(9),
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1,
-                ),
-              ),
-              const Spacer(),
-              Container(
-                padding: EdgeInsets.symmetric(
-                  horizontal: rw(8),
-                  vertical: rw(5),
-                ),
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.15),
-                  borderRadius: BorderRadius.circular(rw(14)),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.emoji_events,
-                      color: Colors.amber,
-                      size: rw(14),
-                    ),
-                    SizedBox(width: rw(4)),
-                    Text(
-                      "#12 RANK",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: rf(10),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: rw(10)),
-          Text(
-            "Level 12",
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: rf(30),
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          SizedBox(height: rw(4)),
-          Text(
-            "850 / 1000 CO2 kg\nsaved",
-            style: TextStyle(
-              color: const Color(0xFFBDE8D0),
-              fontSize: rf(12),
-              fontWeight: FontWeight.w500,
-              height: 1.35,
-            ),
-          ),
-          SizedBox(height: rw(12)),
-          Row(
-            children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.all(Radius.circular(rw(10))),
-                  child: LinearProgressIndicator(
-                    value: 0.85,
-                    minHeight: rw(8),
-                    backgroundColor: const Color(0xFF145A48),
-                    valueColor: const AlwaysStoppedAnimation<Color>(
-                      Color(0xFFD4E157),
-                    ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Text(
+                  "SUSTAINABILITY\nSTATUS",
+                  style: TextStyle(
+                    color: const Color(0xFF98D7B9),
+                    fontSize: rf(9),
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1,
                   ),
                 ),
-              ),
-              SizedBox(width: rw(8)),
-              Text(
-                "85%",
-                style: TextStyle(
-                  color: const Color(0xFFD4E157),
-                  fontSize: rf(12),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: rw(16)),
-          Row(
-            children: [
-              CircleAvatar(
-                radius: rw(12),
-                backgroundColor: const Color(0xFFE2E8F0),
-              ),
-              Transform.translate(
-                offset: Offset(-rw(6), 0),
-                child: CircleAvatar(
-                  radius: rw(12),
-                  backgroundColor: const Color(0xFFCBD5E1),
-                ),
-              ),
-              Transform.translate(
-                offset: Offset(-rw(12), 0),
-                child: Container(
-                  width: rw(24),
-                  height: rw(24),
-                  decoration: const BoxDecoration(
-                    color: Color(0xFF22C55E),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Center(
-                    child: Text(
-                      "+42",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: rf(8),
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-              const Spacer(),
-              GestureDetector(
-                onTap: openCartPage,
-                child: Container(
+                const Spacer(),
+                Container(
                   padding: EdgeInsets.symmetric(
-                    horizontal: rw(14),
-                    vertical: rw(10),
+                    horizontal: rw(8),
+                    vertical: rw(5),
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF084C3A),
-                    borderRadius: BorderRadius.circular(rw(20)),
+                    color: Colors.white.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(rw(14)),
                   ),
                   child: Row(
-                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Icon(
-                        Icons.document_scanner,
-                        color: Colors.greenAccent,
-                        size: rw(18),
+                        Icons.emoji_events,
+                        color: Colors.amber,
+                        size: rw(14),
                       ),
-                      SizedBox(width: rw(6)),
+                      SizedBox(width: rw(4)),
                       Text(
-                        "SCAN ITEM",
+                        "#12 RANK",
                         style: TextStyle(
                           color: Colors.white,
-                          fontSize: rf(12),
+                          fontSize: rf(10),
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
                   ),
                 ),
+              ],
+            ),
+            SizedBox(height: rw(10)),
+            Text(
+              "Level 12",
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: rf(30),
+                fontWeight: FontWeight.w800,
               ),
-            ],
-          ),
-        ],
+            ),
+            SizedBox(height: rw(4)),
+            Text(
+              "850 / 1000 CO2 kg\nsaved",
+              style: TextStyle(
+                color: const Color(0xFFBDE8D0),
+                fontSize: rf(12),
+                fontWeight: FontWeight.w500,
+                height: 1.35,
+              ),
+            ),
+            SizedBox(height: rw(12)),
+            Row(
+              children: [
+                Expanded(
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.all(Radius.circular(rw(10))),
+                    child: LinearProgressIndicator(
+                      value: 0.85,
+                      minHeight: rw(8),
+                      backgroundColor: const Color(0xFF145A48),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        Color(0xFFD4E157),
+                      ),
+                    ),
+                  ),
+                ),
+                SizedBox(width: rw(8)),
+                Text(
+                  "85%",
+                  style: TextStyle(
+                    color: const Color(0xFFD4E157),
+                    fontSize: rf(12),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: rw(16)),
+            Row(
+              children: [
+                CircleAvatar(
+                  radius: rw(12),
+                  backgroundColor: const Color(0xFFE2E8F0),
+                ),
+                Transform.translate(
+                  offset: Offset(-rw(6), 0),
+                  child: CircleAvatar(
+                    radius: rw(12),
+                    backgroundColor: const Color(0xFFCBD5E1),
+                  ),
+                ),
+                Transform.translate(
+                  offset: Offset(-rw(12), 0),
+                  child: Container(
+                    width: rw(24),
+                    height: rw(24),
+                    decoration: const BoxDecoration(
+                      color: Color(0xFF22C55E),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Text(
+                        "+42",
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: rf(8),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const Spacer(),
+                GestureDetector(
+                  onTap: openCartPage,
+                  child: Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: rw(14),
+                      vertical: rw(10),
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFF084C3A),
+                      borderRadius: BorderRadius.circular(rw(20)),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.document_scanner,
+                          color: Colors.greenAccent,
+                          size: rw(18),
+                        ),
+                        SizedBox(width: rw(6)),
+                        Text(
+                          "SCAN ITEM",
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: rf(12),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
       ),
     );
   }
