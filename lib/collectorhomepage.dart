@@ -443,48 +443,58 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         isUpdatingStatus = true;
       });
 
-      //update pickup status
+      // 1. 如果要完成，先取 pickup 当前资料
+      Map<String, dynamic>? pickupData;
+
+      if (newStatus == 'Completed') {
+        pickupData = await supabase
+            .from('pickup')
+            .select('user_id, total_co2_reduction, co2_released')
+            .eq('id', pickupId!)
+            .maybeSingle();
+
+        if (pickupData == null) {
+          throw Exception('Pickup not found');
+        }
+
+        final alreadyReleased = pickupData['co2_released'] == true;
+        if (alreadyReleased) {
+          throw Exception('CO2 already released for this pickup');
+        }
+      }
+
+      // 2. update pickup status
       await supabase
           .from('pickup')
           .update({'status': newStatus})
           .eq('id', pickupId!);
 
-      //if Completed → CO2 release
-      if (newStatus == 'Completed') {
-        // 🔥 取 pickup 数据
-        final pickupData = await supabase
-            .from('pickup')
-            .select('user_id, total_co2_reduction')
-            .eq('id', pickupId!)
-            .maybeSingle();
+      // 3. 如果 completed，就 release co2 给 user
+      if (newStatus == 'Completed' && pickupData != null) {
+        final userId = pickupData['user_id'];
+        final pickupCo2 = (pickupData['total_co2_reduction'] ?? 0).toDouble();
 
-        if (pickupData != null) {
-          final userId = pickupData['user_id'];
-          final pickupCo2 =
-          (pickupData['total_co2_reduction'] ?? 0).toDouble();
+        if (userId != null) {
+          final profile = await supabase
+              .from('profiles')
+              .select('co2reduction')
+              .eq('id', userId)
+              .maybeSingle();
 
-          if (userId != null) {
-            //get user current co2
-            final profile = await supabase
-                .from('profiles')
-                .select('co2reduction')
-                .eq('id', userId)
-                .maybeSingle();
+          final currentCo2 = (profile?['co2reduction'] ?? 0).toDouble();
+          final newTotal = currentCo2 + pickupCo2;
 
-            final currentCo2 =
-            (profile?['co2reduction'] ?? 0).toDouble();
+          await supabase
+              .from('profiles')
+              .update({'co2reduction': newTotal})
+              .eq('id', userId);
 
-            final newTotal = currentCo2 + pickupCo2;
-
-            //update profile
-            await supabase
-                .from('profiles')
-                .update({'co2reduction': newTotal})
-                .eq('id', userId);
-          }
+          await supabase
+              .from('pickup')
+              .update({'co2_released': true})
+              .eq('id', pickupId!);
         }
 
-        //stop tracking
         _trackingTimer?.cancel();
         _trackingTimer = null;
       }
