@@ -604,7 +604,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
           },
         ),
         title: Text(
-          'Recycle Station',
+          'Recycle Points',
           style: TextStyle(
             color: const Color(0xFF111827),
             fontWeight: FontWeight.w800,
