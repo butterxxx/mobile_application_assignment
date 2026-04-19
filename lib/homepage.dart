@@ -1,16 +1,22 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../utils/app_colors.dart';
+import '../widgets/common_bottom_nav_bar.dart';
+import 'activityhistorypage.dart';
+import 'addtocartpage.dart';
+import 'leaderboardpage.dart';
+import 'locationdetailspage.dart';
+import 'nearby_recycle_map_page.dart';
+import 'pickupcenterpage.dart';
 import 'profilepage.dart';
 import 'scanrecyclepage.dart';
-import 'addtocartpage.dart';
-import 'pickupcenterpage.dart';
-import 'nearby_recycle_map_page.dart';
-import 'leaderboardpage.dart';
 
 class HomePage extends StatefulWidget {
   final String fullName;
   final String email;
+
   const HomePage({
     super.key,
     required this.fullName,
@@ -26,20 +32,63 @@ class _HomePageState extends State<HomePage> {
 
   String profileImageUrl = '';
   bool isProfileLoading = true;
+  bool isPageLoading = true;
+
   int cartItemCount = 0;
+  int activePickupCount = 0;
+  int completedPickupCount = 0;
+  int userRank = 0;
+
+  double totalCo2Reduction = 0;
+
+  Position? _currentPosition;
+
+  List<Map<String, dynamic>> nearbyStations = [];
+  List<Map<String, dynamic>> recentActivities = [];
 
   @override
   void initState() {
     super.initState();
-    loadProfileImage();
-    loadCartItemCount();
+    fetchHomeData();
   }
 
-  Future<void> loadProfileImage() async {
+  Future<void> fetchHomeData() async {
+    try {
+      if (mounted) {
+        setState(() {
+          isPageLoading = true;
+        });
+      }
+
+      await Future.wait([
+        loadProfileData(),
+        loadCartItemCount(),
+        loadPickupSummary(),
+        loadUserRank(),
+        loadCurrentLocation(),
+        loadNearbyStations(),
+        loadRecentActivities(),
+      ]);
+    } catch (e) {
+      debugPrint('Failed to load homepage data: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to load homepage: $e')),
+      );
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        isPageLoading = false;
+      });
+    }
+  }
+
+  Future<void> loadProfileData() async {
     try {
       final user = supabase.auth.currentUser;
 
       if (user == null) {
+        if (!mounted) return;
         setState(() {
           isProfileLoading = false;
         });
@@ -48,46 +97,273 @@ class _HomePageState extends State<HomePage> {
 
       final profile = await supabase
           .from('profiles')
-          .select('profile_image_url')
+          .select('profile_image_url, co2reduction')
           .eq('id', user.id)
           .maybeSingle();
 
+      if (!mounted) return;
+
       if (profile != null) {
         setState(() {
-          profileImageUrl = profile['profile_image_url'] ?? '';
+          profileImageUrl = (profile['profile_image_url'] ?? '').toString();
+          totalCo2Reduction =
+              ((profile['co2reduction'] ?? 0) as num).toDouble();
         });
       }
     } catch (e) {
-      debugPrint('Failed to load profile image: $e');
+      debugPrint('Failed to load profile data: $e');
     } finally {
-      if (mounted) {
-        setState(() {
-          isProfileLoading = false;
-        });
-      }
+      if (!mounted) return;
+      setState(() {
+        isProfileLoading = false;
+      });
     }
   }
 
   Future<void> loadCartItemCount() async {
     try {
       final user = supabase.auth.currentUser;
-
       if (user == null) return;
 
-      final response =
-      await supabase.from('cart').select('id').eq('user_id', user.id);
+      final response = await supabase
+          .from('cart')
+          .select('cart_id')
+          .eq('user_id', user.id)
+          .eq('status', 0);
 
-      if (mounted) {
-        setState(() {
-          cartItemCount = (response as List).length;
-        });
-      }
+      if (!mounted) return;
+
+      setState(() {
+        cartItemCount = List<Map<String, dynamic>>.from(response).length;
+      });
     } catch (e) {
       debugPrint('Failed to load cart item count: $e');
     }
   }
 
-  void openProfilePage() async {
+  Future<void> loadPickupSummary() async {
+    try {
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+
+      final response = await supabase
+          .from('pickup')
+          .select('id, status')
+          .eq('user_id', user.id);
+
+      final pickups = List<Map<String, dynamic>>.from(response);
+
+      if (!mounted) return;
+
+      setState(() {
+        activePickupCount = pickups.where((item) {
+          final status = (item['status'] ?? '').toString().trim();
+          return [
+            'Scheduled',
+            'Assigned',
+            'On The Way',
+            'Arrived',
+          ].contains(status);
+        }).length;
+
+        completedPickupCount = pickups.where((item) {
+          final status = (item['status'] ?? '').toString().trim();
+          return status == 'Completed';
+        }).length;
+      });
+    } catch (e) {
+      debugPrint('Failed to load pickup summary: $e');
+    }
+  }
+
+  Future<void> loadUserRank() async {
+    try {
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+
+      final response = await supabase.rpc(
+        'get_leaderboard',
+        params: {'period': 'all_time'},
+      );
+
+      final rows = List<Map<String, dynamic>>.from(
+        (response as List).map((e) => Map<String, dynamic>.from(e as Map)),
+      );
+
+      int rank = 0;
+      for (final row in rows) {
+        final rowUserId = (row['user_id'] ?? '').toString();
+        if (rowUserId == user.id) {
+          final rawRank = row['rank'];
+          if (rawRank is int) {
+            rank = rawRank;
+          } else if (rawRank is num) {
+            rank = rawRank.toInt();
+          } else {
+            rank = int.tryParse(rawRank.toString()) ?? 0;
+          }
+          break;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        userRank = rank;
+      });
+    } catch (e) {
+      debugPrint('Failed to load user rank: $e');
+    }
+  }
+
+  Future<void> loadCurrentLocation() async {
+    try {
+      final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+      if (!serviceEnabled) return;
+
+      var permission = await Geolocator.checkPermission();
+
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+
+      if (permission == LocationPermission.denied ||
+          permission == LocationPermission.deniedForever) {
+        return;
+      }
+
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _currentPosition = position;
+      });
+    } catch (e) {
+      debugPrint('Failed to load current location: $e');
+    }
+  }
+
+  double? _toDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is double) return value;
+    if (value is int) return value.toDouble();
+    if (value is num) return value.toDouble();
+    return double.tryParse(value.toString());
+  }
+
+  double? _calculateDistanceKm(double? latitude, double? longitude) {
+    if (_currentPosition == null || latitude == null || longitude == null) {
+      return null;
+    }
+
+    final distanceMeters = Geolocator.distanceBetween(
+      _currentPosition!.latitude,
+      _currentPosition!.longitude,
+      latitude,
+      longitude,
+    );
+
+    return distanceMeters / 1000;
+  }
+
+  Future<void> loadNearbyStations() async {
+    try {
+      final response = await supabase
+          .from('recycling_centers')
+          .select()
+          .eq('is_active', true)
+          .eq('status', 'approved');
+
+      final all = List<Map<String, dynamic>>.from(response);
+
+      final mapped = all.map((item) {
+        final lat = _toDouble(item['latitude'] ?? item['lat']);
+        final lng = _toDouble(item['longitude'] ?? item['lng']);
+        final distance = _calculateDistanceKm(lat, lng);
+
+        return {
+          ...item,
+          'latitude': lat,
+          'longitude': lng,
+          'distance_km': distance,
+        };
+      }).where((item) {
+        return item['latitude'] != null && item['longitude'] != null;
+      }).toList();
+
+      mapped.sort((a, b) {
+        final aDistance = (a['distance_km'] as double?) ?? 999999;
+        final bDistance = (b['distance_km'] as double?) ?? 999999;
+        return aDistance.compareTo(bDistance);
+      });
+
+      if (!mounted) return;
+      setState(() {
+        nearbyStations = mapped.take(2).toList();
+      });
+    } catch (e) {
+      debugPrint('Failed to load nearby stations: $e');
+    }
+  }
+
+  Future<void> loadRecentActivities() async {
+    try {
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+
+      final pickupResponse = await supabase
+          .from('pickup')
+          .select('id, status, pickup_date, created_at, total_co2_reduction')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false);
+
+      final dropoffResponse = await supabase
+          .from('dropoff')
+          .select('id, status, dropoff_date, created_at, total_co2_reduction')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false);
+
+      final pickups =
+      List<Map<String, dynamic>>.from(pickupResponse).map((item) {
+        return {
+          ...item,
+          'activity_type': 'pickup',
+          'activity_date': item['created_at'],
+        };
+      }).toList();
+
+      final dropoffs =
+      List<Map<String, dynamic>>.from(dropoffResponse).map((item) {
+        return {
+          ...item,
+          'activity_type': 'dropoff',
+          'activity_date': item['created_at'],
+        };
+      }).toList();
+
+      final allActivities = [...pickups, ...dropoffs];
+
+      allActivities.sort((a, b) {
+        final aDate =
+            DateTime.tryParse((a['activity_date'] ?? '').toString()) ??
+                DateTime(2000);
+        final bDate =
+            DateTime.tryParse((b['activity_date'] ?? '').toString()) ??
+                DateTime(2000);
+        return bDate.compareTo(aDate);
+      });
+
+      if (!mounted) return;
+      setState(() {
+        recentActivities = allActivities.take(4).toList();
+      });
+    } catch (e) {
+      debugPrint('Failed to load recent activities: $e');
+    }
+  }
+
+  Future<void> openProfilePage() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -98,10 +374,21 @@ class _HomePageState extends State<HomePage> {
       ),
     );
 
-    loadProfileImage();
+    await fetchHomeData();
   }
 
-  void openCartPage() async {
+  Future<void> openCartPage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const AddToCartPage(),
+      ),
+    );
+
+    await fetchHomeData();
+  }
+
+  Future<void> openScanPage() async {
     await Navigator.push(
       context,
       MaterialPageRoute(
@@ -109,24 +396,29 @@ class _HomePageState extends State<HomePage> {
       ),
     );
 
-    loadCartItemCount();
+    await fetchHomeData();
   }
 
-  void openPickupPage() {
-    Navigator.push(
+  Future<void> openPickupPage() async {
+    await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => const PickupCenterPage(),
       ),
     );
+
+    await fetchHomeData();
   }
 
-  void openHistoryPage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('History page coming soon'),
+  Future<void> openActivityHistoryPage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ActivityHistoryPage(),
       ),
     );
+
+    await fetchHomeData();
   }
 
   void openStationsPage() {
@@ -143,6 +435,15 @@ class _HomePageState extends State<HomePage> {
       context,
       MaterialPageRoute(
         builder: (_) => const LeaderboardPage(),
+      ),
+    );
+  }
+
+  void _openStationDetails(Map<String, dynamic> station) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => LocationDetailsPage(location: station),
       ),
     );
   }
@@ -171,6 +472,7 @@ class _HomePageState extends State<HomePage> {
       decoration: BoxDecoration(
         color: const Color(0xFFF1F5F9),
         borderRadius: BorderRadius.circular(size / 2),
+        border: Border.all(color: Colors.white, width: 2),
         image: profileImageUrl.isNotEmpty
             ? DecorationImage(
           image: NetworkImage(profileImageUrl),
@@ -179,7 +481,11 @@ class _HomePageState extends State<HomePage> {
             : null,
       ),
       child: profileImageUrl.isEmpty
-          ? Icon(Icons.person_outline, size: 20 * scale)
+          ? Icon(
+        Icons.person_outline,
+        size: 20 * scale,
+        color: const Color(0xFF475569),
+      )
           : null,
     );
   }
@@ -208,6 +514,7 @@ class _HomePageState extends State<HomePage> {
             child: Icon(
               Icons.shopping_bag_outlined,
               size: 20 * scale,
+              color: const Color(0xFF1E293B),
             ),
           ),
           if (cartItemCount > 0)
@@ -252,31 +559,39 @@ class _HomePageState extends State<HomePage> {
             children: [
               Row(
                 children: [
-                  Icon(
-                    Icons.eco,
-                    color: AppColors.darkGreen,
-                    size: rw(24),
+                  Container(
+                    width: rw(34),
+                    height: rw(34),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFDCFCE7),
+                      borderRadius: BorderRadius.circular(rw(11)),
+                    ),
+                    child: Icon(
+                      Icons.eco,
+                      color: AppColors.darkGreen,
+                      size: rw(20),
+                    ),
                   ),
-                  SizedBox(width: rw(4)),
+                  SizedBox(width: rw(8)),
                   Text(
                     "EcoScan",
                     style: TextStyle(
-                      fontSize: rf(22),
-                      fontWeight: FontWeight.w800,
+                      fontSize: rf(24),
+                      fontWeight: FontWeight.w900,
                       color: AppColors.darkGreen,
                     ),
                   ),
                 ],
               ),
-              SizedBox(height: rw(6)),
+              SizedBox(height: rw(8)),
               Text(
                 "Welcome back, ${widget.fullName}",
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: rf(13),
-                  color: AppColors.textGrey,
-                  fontWeight: FontWeight.w600,
+                  fontSize: rf(14),
+                  color: const Color(0xFF334155),
+                  fontWeight: FontWeight.w700,
                 ),
               ),
             ],
@@ -297,7 +612,7 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildLevelCard(double scale) {
+  Widget _buildCompactImpactCard(double scale) {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
@@ -305,22 +620,23 @@ class _HomePageState extends State<HomePage> {
       onTap: openLeaderboardPage,
       child: Container(
         width: double.infinity,
-        padding: EdgeInsets.all(rw(16)),
+        padding: EdgeInsets.all(rw(18)),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(rw(24)),
           gradient: const LinearGradient(
-            colors: [
-              Color(0xFF0A7A53),
-              Color(0xFF005E46),
-            ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
+            colors: [
+              Color(0xFF0A7A53),
+              Color(0xFF0F9D7A),
+              Color(0xFF34D399),
+            ],
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.green.withOpacity(0.25),
-              blurRadius: rw(12),
-              offset: Offset(0, rw(6)),
+              color: const Color(0xFF10B981).withOpacity(0.22),
+              blurRadius: rw(16),
+              offset: Offset(0, rw(8)),
             ),
           ],
         ),
@@ -329,39 +645,70 @@ class _HomePageState extends State<HomePage> {
           children: [
             Row(
               children: [
-                Text(
-                  "SUSTAINABILITY\nSTATUS",
-                  style: TextStyle(
-                    color: const Color(0xFF98D7B9),
-                    fontSize: rf(9),
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1,
+                Container(
+                  width: rw(44),
+                  height: rw(44),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(rw(14)),
+                  ),
+                  child: Icon(
+                    Icons.eco_outlined,
+                    color: Colors.white,
+                    size: rw(22),
                   ),
                 ),
-                const Spacer(),
+                SizedBox(width: rw(10)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Total CO₂ Reduction',
+                        style: TextStyle(
+                          fontSize: rf(11),
+                          color: const Color(0xFFD1FAE5),
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      SizedBox(height: rw(2)),
+                      Text(
+                        '${totalCo2Reduction.toStringAsFixed(2)} kg',
+                        style: TextStyle(
+                          fontSize: rf(22),
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
                 Container(
                   padding: EdgeInsets.symmetric(
-                    horizontal: rw(8),
-                    vertical: rw(5),
+                    horizontal: rw(10),
+                    vertical: rw(7),
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
-                    borderRadius: BorderRadius.circular(rw(14)),
+                    color: Colors.white.withOpacity(0.16),
+                    borderRadius: BorderRadius.circular(rw(12)),
+                    border: Border.all(
+                      color: Colors.white.withOpacity(0.14),
+                    ),
                   ),
                   child: Row(
                     children: [
                       Icon(
                         Icons.emoji_events,
-                        color: Colors.amber,
                         size: rw(14),
+                        color: Colors.amber[300],
                       ),
                       SizedBox(width: rw(4)),
                       Text(
-                        "#12 RANK",
+                        userRank > 0 ? '#$userRank' : 'Rank',
                         style: TextStyle(
+                          fontSize: rf(10.5),
+                          fontWeight: FontWeight.w800,
                           color: Colors.white,
-                          fontSize: rf(10),
-                          fontWeight: FontWeight.w700,
                         ),
                       ),
                     ],
@@ -369,118 +716,30 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
             ),
-            SizedBox(height: rw(10)),
-            Text(
-              "Level 12",
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: rf(30),
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            SizedBox(height: rw(4)),
-            Text(
-              "850 / 1000 CO2 kg\nsaved",
-              style: TextStyle(
-                color: const Color(0xFFBDE8D0),
-                fontSize: rf(12),
-                fontWeight: FontWeight.w500,
-                height: 1.35,
-              ),
-            ),
-            SizedBox(height: rw(12)),
-            Row(
-              children: [
-                Expanded(
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.all(Radius.circular(rw(10))),
-                    child: LinearProgressIndicator(
-                      value: 0.85,
-                      minHeight: rw(8),
-                      backgroundColor: const Color(0xFF145A48),
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        Color(0xFFD4E157),
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(width: rw(8)),
-                Text(
-                  "85%",
-                  style: TextStyle(
-                    color: const Color(0xFFD4E157),
-                    fontSize: rf(12),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
             SizedBox(height: rw(16)),
             Row(
               children: [
-                CircleAvatar(
-                  radius: rw(12),
-                  backgroundColor: const Color(0xFFE2E8F0),
-                ),
-                Transform.translate(
-                  offset: Offset(-rw(6), 0),
-                  child: CircleAvatar(
-                    radius: rw(12),
-                    backgroundColor: const Color(0xFFCBD5E1),
+                Expanded(
+                  child: _buildHeroMiniStat(
+                    label: 'Cart',
+                    value: '$cartItemCount',
+                    scale: scale,
                   ),
                 ),
-                Transform.translate(
-                  offset: Offset(-rw(12), 0),
-                  child: Container(
-                    width: rw(24),
-                    height: rw(24),
-                    decoration: const BoxDecoration(
-                      color: Color(0xFF22C55E),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Text(
-                        "+42",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: rf(8),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
+                SizedBox(width: rw(10)),
+                Expanded(
+                  child: _buildHeroMiniStat(
+                    label: 'Pickups',
+                    value: '$activePickupCount',
+                    scale: scale,
                   ),
                 ),
-                const Spacer(),
-                GestureDetector(
-                  onTap: openCartPage,
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: rw(14),
-                      vertical: rw(10),
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF084C3A),
-                      borderRadius: BorderRadius.circular(rw(20)),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.document_scanner,
-                          color: Colors.greenAccent,
-                          size: rw(18),
-                        ),
-                        SizedBox(width: rw(6)),
-                        Text(
-                          "SCAN ITEM",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: rf(12),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
+                SizedBox(width: rw(10)),
+                Expanded(
+                  child: _buildHeroMiniStat(
+                    label: 'Done',
+                    value: '$completedPickupCount',
+                    scale: scale,
                   ),
                 ),
               ],
@@ -491,11 +750,56 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _buildHeroMiniStat({
+    required String label,
+    required String value,
+    required double scale,
+  }) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return Container(
+      padding: EdgeInsets.symmetric(
+        horizontal: rw(10),
+        vertical: rw(12),
+      ),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.14),
+        borderRadius: BorderRadius.circular(rw(14)),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.10),
+        ),
+      ),
+      child: Column(
+        children: [
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: rf(16),
+              fontWeight: FontWeight.w900,
+              color: Colors.white,
+            ),
+          ),
+          SizedBox(height: rw(2)),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: rf(10),
+              color: const Color(0xFFD1FAE5),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSectionTitle(
       String title,
       String actionText,
-      double scale,
-      ) {
+      double scale, {
+        VoidCallback? onTap,
+      }) {
     double rf(double value) => value * scale;
 
     return Row(
@@ -508,143 +812,245 @@ class _HomePageState extends State<HomePage> {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: rf(18),
-              fontWeight: FontWeight.w800,
+              fontWeight: FontWeight.w900,
               color: const Color(0xFF1E293B),
             ),
           ),
         ),
         if (actionText.isNotEmpty)
-          Text(
-            actionText,
-            style: TextStyle(
-              fontSize: rf(12),
-              fontWeight: FontWeight.w700,
-              color: AppColors.primaryGreen,
+          GestureDetector(
+            onTap: onTap,
+            child: Text(
+              actionText,
+              style: TextStyle(
+                fontSize: rf(12),
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryGreen,
+              ),
             ),
           ),
       ],
     );
   }
 
-  Widget _buildStationCard({
-    required String title,
-    required String subtitle,
-    required String distance,
-    required Color color,
-    required double scale,
-  }) {
+  Widget _buildNearbyStationCard(Map<String, dynamic> station, double scale) {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
-    return Container(
-      width: rw(230),
-      margin: EdgeInsets.only(right: rw(12)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(rw(18)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: rw(8),
-            offset: Offset(0, rw(4)),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            height: rw(105),
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.vertical(
-                top: Radius.circular(rw(18)),
-              ),
+    final title =
+    (station['name'] ?? station['point_name'] ?? 'Recycle Station')
+        .toString();
+
+    final subtitle =
+    (station['address'] ?? station['full_address'] ?? 'No address')
+        .toString();
+
+    final imageUrl = (station['image_url'] ?? '').toString().trim();
+
+    final distance = station['distance_km'] as double?;
+    final distanceText =
+    distance == null ? 'Nearby' : '${distance.toStringAsFixed(1)} km';
+
+    final List<Color> topColors = [
+      const Color(0xFF22C55E),
+      const Color(0xFF0EA5E9),
+      const Color(0xFFF59E0B),
+      const Color(0xFF8B5CF6),
+    ];
+
+    final coverColor =
+    topColors[(station['id'] ?? 0).hashCode.abs() % topColors.length];
+
+    return GestureDetector(
+      onTap: () => _openStationDetails(station),
+      child: Container(
+        width: rw(235),
+        margin: EdgeInsets.only(right: rw(12)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(rw(20)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.05),
+              blurRadius: rw(10),
+              offset: Offset(0, rw(4)),
             ),
-            child: Stack(
-              children: [
-                Positioned(
-                  top: rw(10),
-                  left: rw(10),
-                  child: Container(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: rw(8),
-                      vertical: rw(5),
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.85),
-                      borderRadius: BorderRadius.circular(rw(12)),
-                    ),
-                    child: Text(
-                      distance,
-                      style: TextStyle(
-                        fontSize: rf(11),
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.darkGreen,
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              height: rw(118),
+              decoration: BoxDecoration(
+                color: coverColor,
+                borderRadius: BorderRadius.vertical(
+                  top: Radius.circular(rw(20)),
+                ),
+              ),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.vertical(
+                        top: Radius.circular(rw(20)),
+                      ),
+                      child: imageUrl.isNotEmpty
+                          ? Image.network(
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) {
+                          return Container(
+                            color: coverColor,
+                            child: Center(
+                              child: Icon(
+                                Icons.recycling,
+                                size: rw(34),
+                                color: Colors.white,
+                              ),
+                            ),
+                          );
+                        },
+                      )
+                          : Container(
+                        color: coverColor,
+                        child: Center(
+                          child: Icon(
+                            Icons.recycling,
+                            size: rw(34),
+                            color: Colors.white,
+                          ),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                Center(
-                  child: Icon(
-                    Icons.recycling,
-                    size: rw(40),
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Expanded(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(rw(12), rw(12), rw(12), rw(12)),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: rf(15),
-                      fontWeight: FontWeight.w700,
-                      color: const Color(0xFF1E293B),
-                      height: 1.2,
+                  Positioned(
+                    top: rw(10),
+                    left: rw(10),
+                    child: Container(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: rw(8),
+                        vertical: rw(5),
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.92),
+                        borderRadius: BorderRadius.circular(rw(12)),
+                      ),
+                      child: Text(
+                        distanceText,
+                        style: TextStyle(
+                          fontSize: rf(11),
+                          fontWeight: FontWeight.w700,
+                          color: const Color(0xFF0F172A),
+                        ),
+                      ),
                     ),
                   ),
-                  SizedBox(height: rw(5)),
-                  Text(
-                    subtitle,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: rf(11),
-                      color: AppColors.textGrey,
-                      height: 1.3,
+                  Positioned(
+                    right: rw(10),
+                    bottom: rw(10),
+                    child: Container(
+                      width: rw(42),
+                      height: rw(42),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withOpacity(0.18),
+                        borderRadius: BorderRadius.circular(rw(14)),
+                      ),
+                      child: Icon(
+                        Icons.location_on_outlined,
+                        size: rw(22),
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ],
+            Expanded(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(rw(12), rw(12), rw(12), rw(12)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: rf(15),
+                        fontWeight: FontWeight.w800,
+                        color: const Color(0xFF1E293B),
+                        height: 1.2,
+                      ),
+                    ),
+                    SizedBox(height: rw(6)),
+                    Text(
+                      subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: rf(11),
+                        color: AppColors.textGrey,
+                        height: 1.35,
+                      ),
+                    ),
+                    SizedBox(height: rw(10)),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          size: rw(14),
+                          color: AppColors.primaryGreen,
+                        ),
+                        SizedBox(width: rw(4)),
+                        Expanded(
+                          child: Text(
+                            'View details',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: rf(10.5),
+                              color: AppColors.primaryGreen,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildActivityCard({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required String trailing,
-    required double scale,
-  }) {
+  Widget _buildRecentActivityCard(Map<String, dynamic> activity, double scale) {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
+    final type = (activity['activity_type'] ?? '').toString();
+    final status = (activity['status'] ?? '').toString();
+    final totalCo2 = ((activity['total_co2_reduction'] ?? 0) as num).toDouble();
+
+    final bool isPickup = type == 'pickup';
+    final String title = isPickup ? 'Pickup' : 'Drop-off';
+    final String subtitle = isPickup
+        ? '$status • ${(activity['pickup_date'] ?? '-').toString()}'
+        : '$status • ${(activity['dropoff_date'] ?? '-').toString()}';
+
+    final IconData icon = isPickup
+        ? Icons.local_shipping_outlined
+        : Icons.store_mall_directory_outlined;
+
+    final Color accentColor =
+    isPickup ? const Color(0xFF2563EB) : const Color(0xFF10B981);
+
     return Container(
       margin: EdgeInsets.only(bottom: rw(12)),
-      padding: EdgeInsets.all(rw(14)),
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(rw(18)),
@@ -659,165 +1065,168 @@ class _HomePageState extends State<HomePage> {
       child: Row(
         children: [
           Container(
-            width: rw(42),
-            height: rw(42),
+            width: rw(5),
+            height: rw(88),
             decoration: BoxDecoration(
-              color: const Color(0xFFE9F8F0),
-              borderRadius: BorderRadius.circular(rw(21)),
-            ),
-            child: Icon(
-              icon,
-              color: AppColors.primaryGreen,
-              size: rw(20),
-            ),
-          ),
-          SizedBox(width: rw(12)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: rf(14),
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                SizedBox(height: rw(3)),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: rf(12),
-                    color: AppColors.textGrey,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          SizedBox(width: rw(8)),
-          Text(
-            trailing,
-            style: TextStyle(
-              fontSize: rf(11),
-              color: const Color(0xFF94A3B8),
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildNavItem({
-    required IconData icon,
-    required String label,
-    required bool isSelected,
-    required double scale,
-    VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 22 * scale,
-            color: isSelected
-                ? AppColors.primaryGreen
-                : const Color(0xFF94A3B8),
-          ),
-          SizedBox(height: 3 * scale),
-          Text(
-            label,
-            style: TextStyle(
-              color: isSelected
-                  ? AppColors.primaryGreen
-                  : const Color(0xFF94A3B8),
-              fontSize: 10 * scale,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomNav(double scale) {
-    double rw(double value) => value * scale;
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: rw(14), vertical: rw(10)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(rw(24))),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: rw(12),
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildNavItem(
-              icon: Icons.home,
-              label: "Home",
-              isSelected: true,
-              scale: scale,
-            ),
-            _buildNavItem(
-              icon: Icons.location_on_outlined,
-              label: "Stations",
-              isSelected: false,
-              onTap: openStationsPage,
-              scale: scale,
-            ),
-            GestureDetector(
-              onTap: openCartPage,
-              child: Container(
-                width: rw(58),
-                height: rw(58),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryGreen,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withOpacity(0.4),
-                      blurRadius: rw(8),
-                      offset: Offset(0, rw(5)),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.qr_code_scanner,
-                  color: Colors.white,
-                  size: rw(28),
-                ),
+              color: accentColor,
+              borderRadius: BorderRadius.horizontal(
+                left: Radius.circular(rw(18)),
               ),
             ),
-            _buildNavItem(
-              icon: Icons.local_shipping_outlined,
-              label: "Pickups",
-              isSelected: false,
-              onTap: openPickupPage,
-              scale: scale,
+          ),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.all(rw(14)),
+              child: Row(
+                children: [
+                  Container(
+                    width: rw(42),
+                    height: rw(42),
+                    decoration: BoxDecoration(
+                      color: isPickup
+                          ? const Color(0xFFEFF6FF)
+                          : const Color(0xFFECFDF5),
+                      borderRadius: BorderRadius.circular(rw(21)),
+                    ),
+                    child: Icon(
+                      icon,
+                      color: accentColor,
+                      size: rw(20),
+                    ),
+                  ),
+                  SizedBox(width: rw(12)),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: rf(14),
+                                  fontWeight: FontWeight.w700,
+                                  color: const Color(0xFF1E293B),
+                                ),
+                              ),
+                            ),
+                            Container(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: rw(8),
+                                vertical: rw(4),
+                              ),
+                              decoration: BoxDecoration(
+                                color: isPickup
+                                    ? const Color(0xFFEFF6FF)
+                                    : const Color(0xFFECFDF5),
+                                borderRadius: BorderRadius.circular(rw(10)),
+                              ),
+                              child: Text(
+                                isPickup ? 'PICKUP' : 'DROP-OFF',
+                                style: TextStyle(
+                                  fontSize: rf(9.5),
+                                  color: accentColor,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        SizedBox(height: rw(4)),
+                        Text(
+                          subtitle,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: rf(12),
+                            color: AppColors.textGrey,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: rw(8)),
+                  Text(
+                    '+${totalCo2.toStringAsFixed(1)} kg',
+                    style: TextStyle(
+                      fontSize: rf(11),
+                      color: AppColors.primaryGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+              ),
             ),
-            _buildNavItem(
-              icon: Icons.history,
-              label: "History",
-              isSelected: false,
-              onTap: openHistoryPage,
-              scale: scale,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScanBanner(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return GestureDetector(
+      onTap: openScanPage,
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(rw(16)),
+        decoration: BoxDecoration(
+          color: const Color(0xFFFFFBEB),
+          borderRadius: BorderRadius.circular(rw(20)),
+          border: Border.all(color: const Color(0xFFFDE68A)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: rw(46),
+              height: rw(46),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF59E0B),
+                borderRadius: BorderRadius.circular(rw(14)),
+              ),
+              child: Icon(
+                Icons.camera_alt,
+                color: Colors.white,
+                size: rw(22),
+              ),
+            ),
+            SizedBox(width: rw(12)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Scan item instantly',
+                    style: TextStyle(
+                      fontSize: rf(14),
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF92400E),
+                    ),
+                  ),
+                  SizedBox(height: rw(3)),
+                  Text(
+                    'Use camera to identify recyclable items faster.',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: rf(11),
+                      color: const Color(0xFFB45309),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.arrow_forward_ios_rounded,
+              size: rw(16),
+              color: const Color(0xFFB45309),
             ),
           ],
         ),
@@ -834,70 +1243,126 @@ class _HomePageState extends State<HomePage> {
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      backgroundColor: const Color(0xFFF7F9F8),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: EdgeInsets.fromLTRB(rw(16), rw(14), rw(16), rw(110)),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildTopBar(scale),
-              SizedBox(height: rw(18)),
-              _buildLevelCard(scale),
-              SizedBox(height: rw(22)),
-              _buildSectionTitle("Nearby Stations", "View Map", scale),
-              SizedBox(height: rw(12)),
-              SizedBox(
-                height: rw(225),
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _buildStationCard(
-                      title: "Karpal Singh Drive Recycling Station",
-                      subtitle: "Bandar Sri Pinang, George Town, Penang",
-                      distance: "0.5 km",
-                      color: const Color(0xFF7BC47F),
-                      scale: scale,
-                    ),
-                    _buildStationCard(
-                      title: "Tanjong Bunga Recycling Point",
-                      subtitle: "Tanjung Bungah, Penang",
-                      distance: "1.2 km",
-                      color: const Color(0xFF71A7D8),
-                      scale: scale,
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: rw(20)),
-              _buildSectionTitle("Recent Activity", "", scale),
-              SizedBox(height: rw(12)),
-              _buildActivityCard(
-                icon: Icons.recycling,
-                title: "Scanned: Plastic Bottle",
-                subtitle: "+10 Eco Points",
-                trailing: "2h ago",
-                scale: scale,
-              ),
-              _buildActivityCard(
-                icon: Icons.shopping_cart_outlined,
-                title: "Added items to cart",
-                subtitle: "Ready for pickup scheduling",
-                trailing: "5h ago",
-                scale: scale,
-              ),
-              _buildActivityCard(
-                icon: Icons.access_time,
-                title: "Pickup scheduled",
-                subtitle: "Tomorrow 3:00 PM",
-                trailing: ">",
-                scale: scale,
-              ),
+      backgroundColor: const Color(0xFFF3F8F4),
+      body: Container(
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0xFFDFF6E8),
+              Color(0xFFF3F8F4),
+              Color(0xFFF7F9F8),
             ],
+            stops: [0.0, 0.22, 0.45],
+          ),
+        ),
+        child: SafeArea(
+          child: isPageLoading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+            onRefresh: fetchHomeData,
+            child: SingleChildScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(
+                rw(16),
+                rw(14),
+                rw(16),
+                rw(110),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildTopBar(scale),
+                  SizedBox(height: rw(18)),
+                  _buildCompactImpactCard(scale),
+                  SizedBox(height: rw(16)),
+                  _buildScanBanner(scale),
+                  SizedBox(height: rw(22)),
+                  _buildSectionTitle(
+                    "Nearby Stations",
+                    "View Map",
+                    scale,
+                    onTap: openStationsPage,
+                  ),
+                  SizedBox(height: rw(12)),
+                  if (nearbyStations.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.all(rw(18)),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(rw(18)),
+                      ),
+                      child: Text(
+                        'No nearby stations available',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13 * scale,
+                          color: const Color(0xFF64748B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  else
+                    SizedBox(
+                      height: rw(270),
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: nearbyStations.length,
+                        itemBuilder: (context, index) {
+                          return _buildNearbyStationCard(
+                            nearbyStations[index],
+                            scale,
+                          );
+                        },
+                      ),
+                    ),
+                  SizedBox(height: rw(20)),
+                  _buildSectionTitle(
+                    "Recent Activity",
+                    recentActivities.isEmpty ? "" : "See All",
+                    scale,
+                    onTap: openActivityHistoryPage,
+                  ),
+                  SizedBox(height: rw(12)),
+                  if (recentActivities.isEmpty)
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.all(rw(18)),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(rw(18)),
+                      ),
+                      child: Text(
+                        'No recent activity yet',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13 * scale,
+                          color: const Color(0xFF64748B),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    )
+                  else
+                    ...recentActivities.map(
+                          (activity) =>
+                          _buildRecentActivityCard(activity, scale),
+                    ),
+                ],
+              ),
+            ),
           ),
         ),
       ),
-      bottomNavigationBar: _buildBottomNav(scale),
+      bottomNavigationBar: CommonBottomNavBar(
+        currentTab: BottomNavType.home,
+        onHomeTap: () {},
+        onStationsTap: openStationsPage,
+        onScanTap: openScanPage,
+        onPickupsTap: openPickupPage,
+        onHistoryTap: openActivityHistoryPage,
+      ),
     );
   }
 }

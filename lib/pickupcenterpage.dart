@@ -3,8 +3,12 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'addtocartpage.dart';
 import 'pickuptrackingpage.dart';
 import 'pickupdetailspage.dart';
+import 'pickuphistorypage.dart';
 import 'homepage.dart';
 import '../utils/app_colors.dart';
+import '../widgets/common_bottom_nav_bar.dart';
+import 'nearby_recycle_map_page.dart';
+import 'activityhistorypage.dart';
 
 class PickupCenterPage extends StatefulWidget {
   const PickupCenterPage({super.key});
@@ -37,6 +41,12 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
   void initState() {
     super.initState();
     fetchPageData();
+  }
+
+  List<Map<String, dynamic>> get previewPickupHistory {
+    const int previewCount = 2;
+    if (pickupHistory.length <= previewCount) return pickupHistory;
+    return pickupHistory.take(previewCount).toList();
   }
 
   Future<void> fetchPageData() async {
@@ -143,15 +153,22 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
   }
 
   void openStationsPage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Stations page coming soon')),
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const NearbyRecycleMapPage(),
+      ),
     );
   }
 
-  void openHistoryPage() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('History page coming soon')),
+  Future<void> openHistoryPage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ActivityHistoryPage(),
+      ),
     );
+    await fetchPageData();
   }
 
   Future<void> openPickupDetailsPage(int pickupId) async {
@@ -630,117 +647,6 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
     );
   }
 
-  Widget _buildNavItem({
-    required IconData icon,
-    required String label,
-    required bool isSelected,
-    required double scale,
-    VoidCallback? onTap,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            icon,
-            size: 22 * scale,
-            color: isSelected
-                ? AppColors.primaryGreen
-                : const Color(0xFF94A3B8),
-          ),
-          SizedBox(height: 3 * scale),
-          Text(
-            label,
-            style: TextStyle(
-              color: isSelected
-                  ? AppColors.primaryGreen
-                  : const Color(0xFF94A3B8),
-              fontSize: 10 * scale,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBottomNav(double scale) {
-    double rw(double value) => value * scale;
-
-    return Container(
-      padding: EdgeInsets.symmetric(horizontal: rw(14), vertical: rw(10)),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(rw(24))),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.06),
-            blurRadius: rw(12),
-            offset: const Offset(0, -2),
-          ),
-        ],
-      ),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceAround,
-          children: [
-            _buildNavItem(
-              icon: Icons.home,
-              label: "Home",
-              isSelected: false,
-              scale: scale,
-              onTap: openHomePage,
-            ),
-            _buildNavItem(
-              icon: Icons.location_on_outlined,
-              label: "Stations",
-              isSelected: false,
-              scale: scale,
-              onTap: openStationsPage,
-            ),
-            GestureDetector(
-              onTap: openCartPage,
-              child: Container(
-                width: rw(58),
-                height: rw(58),
-                decoration: BoxDecoration(
-                  color: AppColors.primaryGreen,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.primaryGreen.withOpacity(0.4),
-                      blurRadius: rw(8),
-                      offset: Offset(0, rw(5)),
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  Icons.qr_code_scanner,
-                  color: Colors.white,
-                  size: rw(28),
-                ),
-              ),
-            ),
-            _buildNavItem(
-              icon: Icons.local_shipping_outlined,
-              label: "Pickups",
-              isSelected: true,
-              scale: scale,
-            ),
-            _buildNavItem(
-              icon: Icons.history,
-              label: "History",
-              isSelected: false,
-              scale: scale,
-              onTap: openHistoryPage,
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -779,8 +685,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                             height: rw(40),
                             decoration: BoxDecoration(
                               color: Colors.white,
-                              borderRadius:
-                              BorderRadius.circular(rw(20)),
+                              borderRadius: BorderRadius.circular(rw(20)),
                             ),
                             child: Icon(
                               Icons.arrow_back_ios_new,
@@ -882,12 +787,18 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                             ),
                           ),
                         ),
-                        Text(
-                          'SEE ALL',
-                          style: TextStyle(
-                            fontSize: rf(10.5),
-                            color: const Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w800,
+                        GestureDetector(
+                          onTap:
+                          pickupHistory.isEmpty ? null : openHistoryPage,
+                          child: Text(
+                            'SEE ALL',
+                            style: TextStyle(
+                              fontSize: rf(10.5),
+                              color: pickupHistory.isEmpty
+                                  ? const Color(0xFFCBD5E1)
+                                  : AppColors.primaryGreen,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ],
@@ -905,14 +816,21 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                         ),
                       )
                     else
-                      ...pickupHistory.map(
+                      ...previewPickupHistory.map(
                             (pickup) => buildHistoryCard(pickup, scale),
                       ),
                   ],
                 ),
               ),
             ),
-            _buildBottomNav(scale),
+            CommonBottomNavBar(
+              currentTab: BottomNavType.pickups,
+              onHomeTap: openHomePage,
+              onStationsTap: openStationsPage,
+              onScanTap: openCartPage,
+              onPickupsTap: () {},
+              onHistoryTap: openHistoryPage,
+            ),
           ],
         ),
       ),
