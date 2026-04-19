@@ -7,6 +7,7 @@ import 'widgets/cart/cart_header.dart';
 import 'widgets/cart/cart_item_card.dart';
 import 'widgets/cart/cart_bottom_summary.dart';
 import 'widgets/cart/cart_empty_state.dart';
+import 'recycle_dropoff_page.dart';
 
 class AddToCartPage extends StatefulWidget {
   const AddToCartPage({super.key});
@@ -143,17 +144,56 @@ class _AddToCartPageState extends State<AddToCartPage> {
   }
 
   Future<void> deleteSelectedItems() async {
-    final ids = selectedItems.map((e) => e.cartId).toList();
+    final ids = cartItems
+        .where((item) => item.isSelected)
+        .map((item) => item.cartId)
+        .toList();
 
     if (ids.isEmpty) {
-      _showSnackBar('Please select items');
+      _showSnackBar('Please select at least one item to delete.');
       return;
     }
 
-    await supabase.from('cart').delete().inFilter('cart_id', ids);
+    final bool? confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        return AlertDialog(
+          title: const Text('Delete selected items?'),
+          content: Text(
+            'Are you sure you want to delete ${ids.length} selected item(s) from the cart?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text(
+                'Delete',
+                style: TextStyle(color: Colors.red),
+              ),
+            ),
+          ],
+        );
+      },
+    );
 
-    setState(() => isEditMode = false);
-    fetchCartItems();
+    if (confirmed != true) return;
+
+    try {
+      await supabase.from('cart').delete().inFilter('cart_id', ids);
+
+      if (!mounted) return;
+      setState(() {
+        isEditMode = false;
+      });
+
+      await fetchCartItems();
+      _showSnackBar('Selected items removed from cart.');
+    } catch (e) {
+      _showSnackBar('Failed to delete selected items: $e');
+    }
   }
 
   void _handleSchedulePickup() {
@@ -168,8 +208,27 @@ class _AddToCartPageState extends State<AddToCartPage> {
     ).then((_) => fetchCartItems());
   }
 
-  void _handleFindDropOff() {
-    _showSnackBar('Coming soon');
+  Future<void> _handleFindDropOff() async {
+    if (!hasSelectedItems) {
+      _showSnackBar('Please select at least one item');
+      return;
+    }
+
+    final result = await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => RecycleDropOffPage(
+          selectedItems: selectedItems,
+        ),
+      ),
+    );
+
+    if (!mounted) return;
+
+    if (result != null) {
+      _showSnackBar('Drop-off submitted successfully.');
+      await fetchCartItems();
+    }
   }
 
   Widget _buildCartList() {

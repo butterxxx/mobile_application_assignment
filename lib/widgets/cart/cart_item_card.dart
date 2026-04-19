@@ -79,21 +79,44 @@ class _CartItemCardState extends State<CartItemCard> {
     return AppColors.primaryGreen;
   }
 
+  Widget _buildSmallActionButton({
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        width: 26,
+        height: 26,
+        decoration: BoxDecoration(
+          color: AppColors.iconBgLightGreen,
+          borderRadius: BorderRadius.circular(13),
+        ),
+        child: Icon(
+          icon,
+          size: 16,
+          color: AppColors.primaryGreen,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(14),
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(11),
       decoration: BoxDecoration(
         color: AppColors.white,
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(18),
         boxShadow: [
           BoxShadow(
-            color: Colors.green.withOpacity(0.08),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
+            color: Colors.green.withOpacity(0.05),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
           ),
         ],
         border: Border.all(
@@ -103,19 +126,29 @@ class _CartItemCardState extends State<CartItemCard> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Checkbox(
-            value: item.isSelected,
-            activeColor: AppColors.primaryGreen,
-            onChanged: (value) {
-              widget.onToggleSelected(value ?? false);
-            },
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: SizedBox(
+              width: 20,
+              height: 20,
+              child: Checkbox(
+                value: item.isSelected,
+                activeColor: AppColors.primaryGreen,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+                onChanged: (value) {
+                  widget.onToggleSelected(value ?? false);
+                },
+              ),
+            ),
           ),
+          const SizedBox(width: 10),
           Container(
-            width: 82,
-            height: 82,
+            width: 64,
+            height: 64,
             decoration: BoxDecoration(
               color: AppColors.imageCardBg,
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(14),
             ),
             clipBehavior: Clip.antiAlias,
             child: item.imageUrl != null && item.imageUrl!.isNotEmpty
@@ -126,132 +159,97 @@ class _CartItemCardState extends State<CartItemCard> {
                 return Icon(
                   _getItemIcon(item.category),
                   color: _getItemIconColor(item.category),
-                  size: 38,
+                  size: 28,
                 );
               },
             )
                 : Icon(
               _getItemIcon(item.category),
               color: _getItemIconColor(item.category),
-              size: 38,
+              size: 28,
             ),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 8),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Expanded(
                       child: Text(
                         item.itemName,
-                        maxLines: 2,
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
-                          fontSize: 16,
+                          fontSize: 14,
                           fontWeight: FontWeight.w800,
                           color: Color(0xFF1F2937),
+                          height: 1.2,
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
+                    const SizedBox(width: 6),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        GestureDetector(
+                        _buildSmallActionButton(
+                          icon: Icons.remove,
                           onTap: widget.onDecreaseQuantity,
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: AppColors.iconBgLightGreen,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(
-                              Icons.remove,
-                              size: 18,
-                              color: AppColors.primaryGreen,
-                            ),
-                          ),
                         ),
-                        const SizedBox(width: 8),
+                        const SizedBox(width: 4),
                         Text(
                           '${item.quantity}',
                           style: const TextStyle(
-                            fontSize: 15,
+                            fontSize: 13,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        GestureDetector(
+                        const SizedBox(width: 4),
+                        _buildSmallActionButton(
+                          icon: Icons.add,
                           onTap: widget.onIncreaseQuantity,
-                          child: Container(
-                            width: 28,
-                            height: 28,
-                            decoration: BoxDecoration(
-                              color: AppColors.iconBgLightGreen,
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                            child: const Icon(
-                              Icons.add,
-                              size: 18,
-                              color: AppColors.primaryGreen,
-                            ),
-                          ),
                         ),
                       ],
                     ),
                   ],
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 Text(
                   item.category.toUpperCase(),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 12,
+                    fontSize: 10.5,
                     color: AppColors.primaryGreen,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 8),
+                const Text(
+                  'WEIGHT:',
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: AppColors.sectionLabel,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
                 Row(
                   children: [
-                    const Text(
-                      'WEIGHT:',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: AppColors.sectionLabel,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
+                    _buildSmallActionButton(
+                      icon: Icons.remove,
                       onTap: widget.onDecreaseWeight,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: AppColors.iconBgLightGreen,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.remove,
-                          size: 16,
-                          color: AppColors.primaryGreen,
-                        ),
-                      ),
                     ),
                     const SizedBox(width: 6),
                     SizedBox(
-                      width: 42,
+                      width: 40,
                       child: TextField(
                         controller: _weightController,
                         enabled: !widget.isEditMode,
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
+                        keyboardType:
+                        const TextInputType.numberWithOptions(decimal: true),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
                             RegExp(r'^\d*\.?\d{0,2}'),
@@ -259,7 +257,7 @@ class _CartItemCardState extends State<CartItemCard> {
                         ],
                         textAlign: TextAlign.center,
                         style: const TextStyle(
-                          fontSize: 15,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textDark,
                         ),
@@ -274,47 +272,35 @@ class _CartItemCardState extends State<CartItemCard> {
                             widget.onSubmittedWeight(parsed);
                           } else {
                             _weightController.text =
-                                item.weight.toStringAsFixed(1);
+                                widget.item.weight.toStringAsFixed(1);
                           }
                         },
                       ),
                     ),
                     const SizedBox(width: 6),
-                    GestureDetector(
+                    _buildSmallActionButton(
+                      icon: Icons.add,
                       onTap: widget.onIncreaseWeight,
-                      child: Container(
-                        width: 24,
-                        height: 24,
-                        decoration: BoxDecoration(
-                          color: AppColors.iconBgLightGreen,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Icon(
-                          Icons.add,
-                          size: 16,
-                          color: AppColors.primaryGreen,
-                        ),
-                      ),
                     ),
                     const SizedBox(width: 6),
                     const Text(
                       'KG',
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: 10,
                         color: AppColors.sectionLabel,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    const Spacer(),
-                    Text(
-                      '+${(item.co2Reduction * item.quantity).toStringAsFixed(2)} CO₂',
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.primaryGreen,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
                   ],
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  '+${(widget.item.co2Reduction * widget.item.quantity).toStringAsFixed(2)} CO₂',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: AppColors.primaryGreen,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ],
             ),

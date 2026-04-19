@@ -18,7 +18,12 @@ enum RecycleMapStyle {
 }
 
 class NearbyRecycleMapPage extends StatefulWidget {
-  const NearbyRecycleMapPage({super.key});
+  final bool selectionMode;
+
+  const NearbyRecycleMapPage({
+    super.key,
+    this.selectionMode = false,
+  });
 
   @override
   State<NearbyRecycleMapPage> createState() => _NearbyRecycleMapPageState();
@@ -1423,8 +1428,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
                     width: 64,
                     height: 64,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) =>
-                        _imagePlaceholderSmall(),
+                    errorBuilder: (_, __, ___) => _imagePlaceholderSmall(),
                   )
                       : _imagePlaceholderSmall(),
                 ),
@@ -1522,34 +1526,77 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
             const SizedBox(height: 10),
             Row(
               children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 40,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFE8ECEF),
-                        foregroundColor: Colors.black87,
-                        elevation: 0,
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(24),
+                if (widget.selectionMode) ...[
+                  Expanded(
+                    child: SizedBox(
+                      height: 40,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFF09A66D),
+                          foregroundColor: Colors.white,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                          ),
                         ),
-                      ),
-                      onPressed: _openSelectedDetails,
-                      child: const FittedBox(
-                        fit: BoxFit.scaleDown,
-                        child: Text(
-                          'More Details',
-                          style: TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
+                        onPressed: () {
+                          Navigator.pop(context, {
+                            'id': point['id'],
+                            'name': point['name'] ?? point['point_name'],
+                            'address': point['address'] ??
+                                point['full_address'] ??
+                                '',
+                            'latitude': _getLatitude(point),
+                            'longitude': _getLongitude(point),
+                            'type': point['type'] ?? point['point_type'],
+                            'image_url': point['image_url'],
+                          });
+                        },
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'Use This Location',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 10),
+                  const SizedBox(width: 10),
+                ] else ...[
+                  Expanded(
+                    child: SizedBox(
+                      height: 40,
+                      child: ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: const Color(0xFFE8ECEF),
+                          foregroundColor: Colors.black87,
+                          elevation: 0,
+                          padding: const EdgeInsets.symmetric(horizontal: 8),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(24),
+                          ),
+                        ),
+                        onPressed: _openSelectedDetails,
+                        child: const FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            'More Details',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
                 Expanded(
                   child: SizedBox(
                     height: 40,
