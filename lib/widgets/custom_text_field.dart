@@ -8,6 +8,10 @@ class CustomTextField extends StatelessWidget {
   final Widget? prefixIcon;
   final TextInputType keyboardType;
   final ValueChanged<String>? onChanged;
+  final TextInputAction? textInputAction;
+  final VoidCallback? onTap;
+  final ValueChanged<String>? onSubmitted;
+  final FocusNode? focusNode;
 
   const CustomTextField({
     super.key,
@@ -18,15 +22,23 @@ class CustomTextField extends StatelessWidget {
     this.prefixIcon,
     this.keyboardType = TextInputType.text,
     this.onChanged,
+    this.textInputAction,
+    this.onTap,
+    this.onSubmitted,
+    this.focusNode,
   });
 
   @override
   Widget build(BuildContext context) {
     return TextField(
       controller: controller,
+      focusNode: focusNode,
       obscureText: obscureText,
       keyboardType: keyboardType,
       onChanged: onChanged,
+      textInputAction: textInputAction,
+      onTap: onTap,
+      onSubmitted: onSubmitted,
       style: const TextStyle(
         fontSize: 15,
         color: Color(0xFF334155),
