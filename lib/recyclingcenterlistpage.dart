@@ -303,9 +303,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     final filtered = mapped.where((item) {
       final isOpen = item['is_open_now'] == true;
 
-      final accessType = (item['access_type'] ??
-          item['accessibility'] ??
-          'public')
+      final accessType = (item['access_type'] ?? item['accessibility'] ?? 'public')
           .toString()
           .toLowerCase()
           .trim();
@@ -569,25 +567,34 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Scaffold(
       backgroundColor: const Color(0xFFF7F8FA),
       appBar: AppBar(
         backgroundColor: const Color(0xFFF7F8FA),
         elevation: 0,
-        centerTitle: true,
+        centerTitle: false,
+        titleSpacing: 8,
+        leadingWidth: rw(48),
         leading: IconButton(
+          padding: EdgeInsets.only(left: rw(8)),
           icon: Container(
-            width: 38,
-            height: 38,
+            width: rw(38),
+            height: rw(38),
             decoration: BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
               border: Border.all(color: const Color(0xFFE5E7EB)),
             ),
-            child: const Icon(
+            child: Icon(
               Icons.arrow_back_ios_new_rounded,
-              size: 18,
-              color: Color(0xFF111827),
+              size: rw(18),
+              color: const Color(0xFF111827),
             ),
           ),
           onPressed: () {
@@ -596,18 +603,18 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
             }
           },
         ),
-        title: const Text(
+        title: Text(
           'Recycle Station',
           style: TextStyle(
-            color: Color(0xFF111827),
+            color: const Color(0xFF111827),
             fontWeight: FontWeight.w800,
-            fontSize: 18,
+            fontSize: rf(22),
           ),
         ),
       ),
       body: RefreshIndicator(
         onRefresh: _prepareLocations,
-        child: _buildBody(),
+        child: _buildBody(scale),
       ),
       floatingActionButton: Column(
         mainAxisSize: MainAxisSize.min,
@@ -651,7 +658,10 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Widget _buildBody() {
+  Widget _buildBody(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     if (_isLoading) {
       return const Center(
         child: CircularProgressIndicator(),
@@ -662,24 +672,24 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
       return ListView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(rw(24)),
         children: [
-          const SizedBox(height: 80),
+          SizedBox(height: rw(80)),
           const Icon(
             Icons.error_outline,
             size: 52,
             color: Colors.redAccent,
           ),
-          const SizedBox(height: 16),
+          SizedBox(height: rw(16)),
           Text(
             _errorMessage!,
             textAlign: TextAlign.center,
-            style: const TextStyle(
-              fontSize: 15,
-              color: Color(0xFF4B5563),
+            style: TextStyle(
+              fontSize: rf(15),
+              color: const Color(0xFF4B5563),
             ),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: rw(20)),
           Center(
             child: ElevatedButton(
               onPressed: _prepareLocations,
@@ -694,41 +704,41 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
       return ListView(
         controller: _scrollController,
         physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(24),
+        padding: EdgeInsets.all(rw(24)),
         children: [
-          const SizedBox(height: 8),
+          SizedBox(height: rw(8)),
           Text(
             'Nearby in $_areaName',
-            style: const TextStyle(
-              fontSize: 18,
+            style: TextStyle(
+              fontSize: rf(19),
               fontWeight: FontWeight.w800,
-              color: Color(0xFF111827),
+              color: const Color(0xFF111827),
             ),
           ),
-          const SizedBox(height: 12),
-          _buildFilterRow(),
-          const SizedBox(height: 14),
-          const Text(
+          SizedBox(height: rw(12)),
+          _buildFilterRow(scale),
+          SizedBox(height: rw(14)),
+          Text(
             '0 Result Found',
             style: TextStyle(
-              fontSize: 14,
+              fontSize: rf(15),
               fontWeight: FontWeight.w700,
-              color: Color(0xFF0E9F6E),
+              color: const Color(0xFF0E9F6E),
             ),
           ),
-          const SizedBox(height: 80),
+          SizedBox(height: rw(80)),
           const Icon(
             Icons.location_off_outlined,
             size: 52,
             color: Color(0xFF9CA3AF),
           ),
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: rw(16)),
+          Text(
             'No recycling centers found.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 15,
-              color: Color(0xFF4B5563),
+              fontSize: rf(15),
+              color: const Color(0xFF4B5563),
             ),
           ),
         ],
@@ -738,39 +748,42 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     return ListView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: EdgeInsets.fromLTRB(rw(16), rw(8), rw(16), rw(24)),
       children: [
         Text(
           'Nearby in $_areaName',
-          style: const TextStyle(
-            fontSize: 18,
+          style: TextStyle(
+            fontSize: rf(19),
             fontWeight: FontWeight.w800,
-            color: Color(0xFF111827),
+            color: const Color(0xFF111827),
+            height: 1.2,
           ),
         ),
-        const SizedBox(height: 12),
-        _buildFilterRow(),
-        const SizedBox(height: 14),
+        SizedBox(height: rw(12)),
+        _buildFilterRow(scale),
+        SizedBox(height: rw(14)),
         Text(
           '${_locations.length} Result Found',
-          style: const TextStyle(
-            fontSize: 14,
+          style: TextStyle(
+            fontSize: rf(15),
             fontWeight: FontWeight.w700,
-            color: Color(0xFF0E9F6E),
+            color: const Color(0xFF0E9F6E),
           ),
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: rw(14)),
         ..._locations.map(
               (item) => Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: _buildLocationCard(item),
+            padding: EdgeInsets.only(bottom: rw(14)),
+            child: _buildLocationCard(item, scale),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildFilterRow() {
+  Widget _buildFilterRow(double scale) {
+    double rw(double value) => value * scale;
+
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Row(
@@ -785,8 +798,9 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
               });
               _applyFiltersAndSort();
             },
+            scale: scale,
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: rw(10)),
           _buildFilterChip(
             label: 'Open Now',
             selected: _showOpenOnly,
@@ -797,8 +811,9 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
               });
               _applyFiltersAndSort();
             },
+            scale: scale,
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: rw(10)),
           _buildFilterChip(
             label: 'Public',
             selected: _showPublicOnly,
@@ -809,6 +824,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
               });
               _applyFiltersAndSort();
             },
+            scale: scale,
           ),
         ],
       ),
@@ -819,8 +835,12 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     required String label,
     required bool selected,
     required VoidCallback onTap,
+    required double scale,
     IconData? icon,
   }) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -829,7 +849,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+          padding: EdgeInsets.symmetric(horizontal: rw(16), vertical: rw(11)),
           decoration: BoxDecoration(
             color: selected ? const Color(0xFFE8F7F0) : Colors.white,
             borderRadius: BorderRadius.circular(999),
@@ -855,17 +875,17 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
               if (icon != null) ...[
                 Icon(
                   icon,
-                  size: 16,
+                  size: rw(16),
                   color: selected
                       ? const Color(0xFF0E9F6E)
                       : const Color(0xFF6B7280),
                 ),
-                const SizedBox(width: 6),
+                SizedBox(width: rw(6)),
               ],
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: rf(14),
                   fontWeight: FontWeight.w700,
                   color: selected
                       ? const Color(0xFF0E8A61)
@@ -879,7 +899,10 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Widget _buildLocationCard(Map<String, dynamic> item) {
+  Widget _buildLocationCard(Map<String, dynamic> item, double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final name =
     (item['name'] ?? item['point_name'] ?? 'Unknown Location').toString();
 
@@ -905,7 +928,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     final isBin = type == 'recycle_bin' || type == 'bin';
 
     return InkWell(
-      borderRadius: BorderRadius.circular(24),
+      borderRadius: BorderRadius.circular(rw(24)),
       onTap: () {
         Navigator.push(
           context,
@@ -917,7 +940,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
       child: Container(
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(24),
+          borderRadius: BorderRadius.circular(rw(24)),
           border: Border.all(color: const Color(0xFFDDE5E1)),
           boxShadow: const [
             BoxShadow(
@@ -933,22 +956,22 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
             Stack(
               children: [
                 ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    top: Radius.circular(24),
+                  borderRadius: BorderRadius.vertical(
+                    top: Radius.circular(rw(24)),
                   ),
                   child: imageUrl.isNotEmpty
                       ? Image.network(
                     imageUrl,
-                    height: 215,
+                    height: rw(215),
                     width: double.infinity,
                     fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => _imageFallback(),
+                    errorBuilder: (_, __, ___) => _imageFallback(scale),
                   )
-                      : _imageFallback(),
+                      : _imageFallback(scale),
                 ),
                 Positioned(
-                  top: 14,
-                  right: 14,
+                  top: rw(14),
+                  right: rw(14),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -958,25 +981,29 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                         icon: isBin
                             ? Icons.delete_outline
                             : Icons.storefront_outlined,
+                        scale: scale,
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: rw(8)),
                       _buildTopBadge(
                         label: accessType == 'private' ? 'PRIVATE' : 'PUBLIC',
                         color: accessType == 'private'
                             ? const Color(0xFFE74C3C)
                             : const Color(0xFF12733F),
+                        scale: scale,
                       ),
-                      const SizedBox(width: 8),
+                      SizedBox(width: rw(8)),
                       isOpenNow
                           ? _buildTopBadge(
                         label: 'OPEN',
                         color: const Color(0xFF21E84F),
                         isOpen: true,
+                        scale: scale,
                       )
                           : _buildTopBadge(
                         label: 'CLOSED',
                         color: const Color(0xFFE74C3C),
                         isClosed: true,
+                        scale: scale,
                       ),
                     ],
                   ),
@@ -984,7 +1011,7 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
               ],
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 18, 18, 18),
+              padding: EdgeInsets.fromLTRB(rw(18), rw(18), rw(18), rw(18)),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -994,65 +1021,65 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                       Expanded(
                         child: Text(
                           name,
-                          style: const TextStyle(
-                            fontSize: 18,
+                          style: TextStyle(
+                            fontSize: rf(17),
                             fontWeight: FontWeight.w800,
-                            color: Color(0xFF0F172A),
-                            height: 1.45,
+                            color: const Color(0xFF0F172A),
+                            height: 1.35,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      SizedBox(width: rw(10)),
                       Row(
                         children: [
-                          const Icon(
+                          Icon(
                             Icons.location_on_outlined,
-                            size: 18,
-                            color: Color(0xFF0F8B57),
+                            size: rw(18),
+                            color: const Color(0xFF0F8B57),
                           ),
-                          const SizedBox(width: 2),
+                          SizedBox(width: rw(2)),
                           Text(
                             distanceKm == null
                                 ? '-- km'
                                 : '${distanceKm.toStringAsFixed(2)} km',
-                            style: const TextStyle(
-                              fontSize: 14,
+                            style: TextStyle(
+                              fontSize: rf(14),
                               fontWeight: FontWeight.w700,
-                              color: Color(0xFF0F8B57),
+                              color: const Color(0xFF0F8B57),
                             ),
                           ),
                         ],
                       ),
                     ],
                   ),
-                  const SizedBox(height: 10),
+                  SizedBox(height: rw(10)),
                   Text(
                     address,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF667085),
-                      height: 1.6,
+                    style: TextStyle(
+                      fontSize: rf(13),
+                      color: const Color(0xFF667085),
+                      height: 1.45,
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: rw(16)),
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: rw(8),
+                    runSpacing: rw(8),
                     children: [
                       ...materials.take(3).map((material) {
-                        return _buildMaterialChip(material);
+                        return _buildMaterialChip(material, scale);
                       }),
-                      _buildGreyChip('View more'),
+                      _buildGreyChip('View more', scale),
                     ],
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: rw(20)),
                   Row(
                     children: [
                       Expanded(
                         child: SizedBox(
-                          height: 52,
+                          height: rw(52),
                           child: ElevatedButton(
                             onPressed: () {
                               Navigator.push(
@@ -1068,27 +1095,27 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                               backgroundColor: const Color(0xFF0E9F6E),
                               foregroundColor: Colors.white,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(28),
+                                borderRadius: BorderRadius.circular(rw(28)),
                               ),
                             ),
-                            child: const Text(
+                            child: Text(
                               'More Details',
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: rf(17),
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      SizedBox(width: rw(12)),
                       GestureDetector(
                         onTap: () {
                           _showMapOptionsSheet(item);
                         },
                         child: Container(
-                          width: 52,
-                          height: 52,
+                          width: rw(52),
+                          height: rw(52),
                           decoration: BoxDecoration(
                             color: const Color(0xFFE8F5EE),
                             shape: BoxShape.circle,
@@ -1096,10 +1123,10 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                               color: const Color(0xFFB7D8C3),
                             ),
                           ),
-                          child: const Icon(
+                          child: Icon(
                             Icons.navigation_outlined,
-                            color: Color(0xFF138A5E),
-                            size: 26,
+                            color: const Color(0xFF138A5E),
+                            size: rw(26),
                           ),
                         ),
                       ),
@@ -1183,24 +1210,28 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
   Widget _buildTopBadge({
     required String label,
     required Color color,
+    required double scale,
     IconData? icon,
     bool isOpen = false,
     bool isClosed = false,
   }) {
-    double horizontal = 13;
-    double vertical = 7;
-    double fontSize = 12;
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    double horizontal = rw(13);
+    double vertical = rw(7);
+    double fontSize = rf(12);
 
     if (isOpen) {
-      horizontal = 16;
-      vertical = 8;
-      fontSize = 12;
+      horizontal = rw(16);
+      vertical = rw(8);
+      fontSize = rf(12);
     }
 
     if (isClosed) {
-      horizontal = 11;
-      vertical = 6;
-      fontSize = 11;
+      horizontal = rw(11);
+      vertical = rw(6);
+      fontSize = rf(11);
     }
 
     return Container(
@@ -1221,21 +1252,21 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
         children: [
           if (isOpen) ...[
             Container(
-              width: 9,
-              height: 9,
+              width: rw(9),
+              height: rw(9),
               decoration: const BoxDecoration(
                 color: Colors.white,
                 shape: BoxShape.circle,
               ),
             ),
-            const SizedBox(width: 6),
+            SizedBox(width: rw(6)),
           ] else if (icon != null) ...[
             Icon(
               icon,
-              size: 14,
+              size: rw(14),
               color: Colors.white,
             ),
-            const SizedBox(width: 4),
+            SizedBox(width: rw(4)),
           ],
           Text(
             label,
@@ -1251,7 +1282,10 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Widget _buildMaterialChip(String material) {
+  Widget _buildMaterialChip(String material, double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     IconData icon;
 
     switch (material.toLowerCase()) {
@@ -1272,21 +1306,21 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     }
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      padding: EdgeInsets.symmetric(horizontal: rw(12), vertical: rw(9)),
       decoration: BoxDecoration(
         color: const Color(0xFFF3F4F6),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(rw(20)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, size: 18, color: const Color(0xFF4B5563)),
-          const SizedBox(width: 5),
+          Icon(icon, size: rw(18), color: const Color(0xFF4B5563)),
+          SizedBox(width: rw(5)),
           Text(
             material,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Color(0xFF475467),
+            style: TextStyle(
+              fontSize: rf(14),
+              color: const Color(0xFF475467),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -1295,35 +1329,38 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     );
   }
 
-  Widget _buildGreyChip(String label) {
+  Widget _buildGreyChip(String label, double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+      padding: EdgeInsets.symmetric(horizontal: rw(14), vertical: rw(9)),
       decoration: BoxDecoration(
         color: const Color(0xFFF3F4F6),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(rw(20)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          fontSize: 14,
-          color: Color(0xFF475467),
+        style: TextStyle(
+          fontSize: rf(14),
+          color: const Color(0xFF475467),
           fontWeight: FontWeight.w500,
         ),
       ),
     );
   }
 
-  Widget _imageFallback() {
+  Widget _imageFallback(double scale) {
+    double rw(double value) => value * scale;
+
     return Container(
-      height: 215,
+      height: rw(215),
       width: double.infinity,
       color: const Color(0xFFE5E7EB),
-      child: const Center(
-        child: Icon(
-          Icons.image_not_supported_outlined,
-          size: 40,
-          color: Color(0xFF6B7280),
-        ),
+      child: Icon(
+        Icons.image_not_supported_outlined,
+        size: rw(40),
+        color: const Color(0xFF6B7280),
       ),
     );
   }

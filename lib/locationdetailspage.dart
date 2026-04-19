@@ -194,42 +194,48 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
   }
 
   Widget _buildTopBar(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
-      child: Stack(
-        alignment: Alignment.center,
+      padding: EdgeInsets.fromLTRB(rw(16), rw(8), rw(16), rw(10)),
+      child: Row(
         children: [
-          Align(
-            alignment: Alignment.centerLeft,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(24),
-              onTap: () {
-                if (Navigator.canPop(context)) {
-                  Navigator.pop(context);
-                }
-              },
-              child: Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: const Color(0xFFE5E7EB)),
-                ),
-                child: const Icon(
-                  Icons.arrow_back_ios_new,
-                  size: 18,
-                  color: Colors.black87,
-                ),
+          InkWell(
+            borderRadius: BorderRadius.circular(rw(24)),
+            onTap: () {
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              }
+            },
+            child: Container(
+              width: rw(42),
+              height: rw(42),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                shape: BoxShape.circle,
+                border: Border.all(color: const Color(0xFFE5E7EB)),
+              ),
+              child: Icon(
+                Icons.arrow_back_ios_new,
+                size: rw(18),
+                color: Colors.black87,
               ),
             ),
           ),
-          const Text(
-            'Location Details',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.w700,
-              color: Color(0xFF1F2937),
+
+          SizedBox(width: rw(12)),
+          Expanded(
+            child: Text(
+              'Location Details',
+              style: TextStyle(
+                fontSize: rf(22),
+                fontWeight: FontWeight.w800,
+                color: const Color(0xFF1F2937),
+              ),
             ),
           ),
         ],
@@ -286,7 +292,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
                 child: Text(
                   name,
                   style: const TextStyle(
-                    fontSize: 30,
+                    fontSize: 20,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF111827),
                     height: 1.15,
@@ -413,7 +419,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
           const Text(
             'Recycle Categories',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: 17,
               fontWeight: FontWeight.w800,
               color: Color(0xFF111827),
             ),
@@ -432,7 +438,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
           const Text(
             'Operating Hours',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: 17,
               fontWeight: FontWeight.w800,
               color: Color(0xFF111827),
             ),
@@ -447,7 +453,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
           const Text(
             'Location',
             style: TextStyle(
-              fontSize: 22,
+              fontSize: 17,
               fontWeight: FontWeight.w800,
               color: Color(0xFF111827),
             ),

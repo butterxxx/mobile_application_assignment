@@ -765,72 +765,9 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 16,
+          fontSize: 17,
           fontWeight: FontWeight.w700,
           color: Color(0xFF1F2937),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildMaterialChip(String material) {
-    final isSelected = _selectedMaterials.contains(material);
-
-    return GestureDetector(
-      onTap: () {
-        setState(() {
-          if (isSelected) {
-            _selectedMaterials.remove(material);
-          } else {
-            _selectedMaterials.add(material);
-          }
-        });
-      },
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-        decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFE8F8EF) : Colors.white,
-          borderRadius: BorderRadius.circular(24),
-          border: Border.all(
-            color: isSelected
-                ? const Color(0xFF16A34A)
-                : Colors.grey.shade300,
-          ),
-        ),
-        child: Text(
-          material,
-          style: TextStyle(
-            color: isSelected
-                ? const Color(0xFF15803D)
-                : const Color(0xFF6B7280),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSelectAllMaterialsButton() {
-    final isAllSelected = _selectedMaterials.length == _allMaterials.length;
-
-    return Align(
-      alignment: Alignment.centerRight,
-      child: TextButton.icon(
-        onPressed: _toggleSelectAllMaterials,
-        icon: Icon(
-          isAllSelected ? Icons.remove_done_outlined : Icons.done_all,
-          size: 18,
-          color: const Color(0xFF0FA66A),
-        ),
-        label: Text(
-          isAllSelected ? 'Clear All' : 'Select All',
-          style: const TextStyle(
-            color: Color(0xFF0FA66A),
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-        style: TextButton.styleFrom(
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0),
         ),
       ),
     );
@@ -914,17 +851,17 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     return Row(
       children: [
         Expanded(
-          child: _buildAccessCard(
+          child: _buildAccessPill(
             label: 'Public',
-            icon: Icons.public,
+            icon: Icons.public_rounded,
             value: 'public',
           ),
         ),
-        const SizedBox(width: 12),
+        const SizedBox(width: 10),
         Expanded(
-          child: _buildAccessCard(
+          child: _buildAccessPill(
             label: 'Private',
-            icon: Icons.lock_outline,
+            icon: Icons.lock_outline_rounded,
             value: 'private',
           ),
         ),
@@ -932,7 +869,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     );
   }
 
-  Widget _buildAccessCard({
+  Widget _buildAccessPill({
     required String label,
     required IconData icon,
     required String value,
@@ -940,7 +877,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     final isSelected = _selectedAccessType == value;
 
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       onTap: () {
         setState(() {
           _selectedAccessType = value;
@@ -951,34 +888,190 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
       },
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 180),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        height: 58,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
         decoration: BoxDecoration(
-          color: isSelected ? const Color(0xFFE8F8EF) : Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          color: isSelected ? const Color(0xFFEAF7F0) : Colors.white,
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected
-                ? const Color(0xFF16A34A)
-                : Colors.grey.shade300,
-            width: 1.2,
+                ? const Color(0xFF23A565)
+                : const Color(0xFFE2E8F0),
+            width: isSelected ? 1.4 : 1.0,
           ),
+          boxShadow: [
+            BoxShadow(
+              color: isSelected
+                  ? const Color(0x140FA66A)
+                  : const Color(0x08000000),
+              blurRadius: isSelected ? 10 : 6,
+              offset: const Offset(0, 3),
+            ),
+          ],
         ),
-        child: Column(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
               icon,
+              size: 18,
               color: isSelected
                   ? const Color(0xFF15803D)
                   : const Color(0xFF6B7280),
-              size: 28,
             ),
-            const SizedBox(height: 10),
+            const SizedBox(width: 8),
             Text(
               label,
               style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
                 color: isSelected
                     ? const Color(0xFF15803D)
-                    : const Color(0xFF374151),
-                fontWeight: FontWeight.w700,
+                    : const Color(0xFF4B5563),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMaterialsSection() {
+    final isAllSelected = _selectedMaterials.length == _allMaterials.length;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: const Color(0xFFE5E7EB)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x0A000000),
+            blurRadius: 10,
+            offset: Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'Choose recyclable items',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF6B7280),
+                  ),
+                ),
+              ),
+              GestureDetector(
+                onTap: _toggleSelectAllMaterials,
+                child: Container(
+                  padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: isAllSelected
+                        ? const Color(0xFFEAF7F0)
+                        : const Color(0xFFF3F4F6),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: isAllSelected
+                          ? const Color(0xFF23A565)
+                          : const Color(0xFFE5E7EB),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isAllSelected
+                            ? Icons.close_rounded
+                            : Icons.done_all_rounded,
+                        size: 16,
+                        color: isAllSelected
+                            ? const Color(0xFF15803D)
+                            : const Color(0xFF0FA66A),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        isAllSelected ? 'Clear All' : 'Select All',
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: isAllSelected
+                              ? const Color(0xFF15803D)
+                              : const Color(0xFF0FA66A),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 10,
+            runSpacing: 10,
+            children: _allMaterials
+                .map((material) => _buildMaterialChip(material))
+                .toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildMaterialChip(String material) {
+    final isSelected = _selectedMaterials.contains(material);
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(999),
+      onTap: () {
+        setState(() {
+          if (isSelected) {
+            _selectedMaterials.remove(material);
+          } else {
+            _selectedMaterials.add(material);
+          }
+        });
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: isSelected ? const Color(0xFFEAF7F0) : const Color(0xFFF8FAFC),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: isSelected
+                ? const Color(0xFF23A565)
+                : const Color(0xFFE5E7EB),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isSelected) ...[
+              const Icon(
+                Icons.check_circle_rounded,
+                size: 16,
+                color: Color(0xFF15803D),
+              ),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              material,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                color: isSelected
+                    ? const Color(0xFF15803D)
+                    : const Color(0xFF4B5563),
               ),
             ),
           ],
@@ -1163,18 +1256,21 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
         backgroundColor: bgColor,
         elevation: 0,
         centerTitle: false,
+        leadingWidth: 48,
         leading: IconButton(
+          padding: const EdgeInsets.only(left: 8),
           icon: const Icon(
             Icons.arrow_back_ios_new_rounded,
             color: Colors.black87,
           ),
           onPressed: () => Navigator.pop(context),
         ),
+        titleSpacing: 8,
         title: const Text(
           'New Recycle Point',
           style: TextStyle(
             color: Color(0xFF1F2937),
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
             fontSize: 22,
           ),
         ),
@@ -1258,7 +1354,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                             Text(
                               'Detected Location',
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: 13,
                                 color: Colors.grey.shade600,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -1307,7 +1403,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 ),
                 const SizedBox(height: 12),
 
-                _buildSectionLabel('Address *'),
+                _buildSectionLabel('Address'),
                 TextFormField(
                   key: _addressFieldKey,
                   focusNode: _addressFocus,
@@ -1345,7 +1441,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 ),
                 const SizedBox(height: 18),
 
-                _buildSectionLabel('Point Name *'),
+                _buildSectionLabel('Point Name'),
                 TextFormField(
                   key: _pointNameFieldKey,
                   focusNode: _pointNameFocus,
@@ -1428,15 +1524,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 const SizedBox(height: 18),
 
                 _buildSectionLabel('Accepted Materials'),
-                _buildSelectAllMaterialsButton(),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  children: _allMaterials
-                      .map((material) => _buildMaterialChip(material))
-                      .toList(),
-                ),
+                _buildMaterialsSection(),
                 const SizedBox(height: 18),
 
                 _buildSectionLabel('Notes (Optional)'),

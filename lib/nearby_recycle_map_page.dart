@@ -935,17 +935,6 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
                             },
                           ),
                           _buildCategoryTile(
-                            icon: Icons.description_outlined,
-                            iconColor: Colors.orange,
-                            title: 'Paper',
-                            selected: tempCategories.contains('paper'),
-                            onTap: () {
-                              setModalState(() {
-                                _toggleSetValue(tempCategories, 'paper');
-                              });
-                            },
-                          ),
-                          _buildCategoryTile(
                             icon: Icons.wine_bar_outlined,
                             iconColor: Colors.green,
                             title: 'Glass',
@@ -964,6 +953,42 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
                             onTap: () {
                               setModalState(() {
                                 _toggleSetValue(tempCategories, 'metal');
+                              });
+                            },
+                          ),
+                          _buildCategoryTile(
+                            icon: Icons.description_outlined,
+                            iconColor: Colors.orange,
+                            title: 'Paper and Cardboards',
+                            selected: tempCategories.contains('paper and cardboards'),
+                            onTap: () {
+                              setModalState(() {
+                                _toggleSetValue(
+                                  tempCategories,
+                                  'paper and cardboards',
+                                );
+                              });
+                            },
+                          ),
+                          _buildCategoryTile(
+                            icon: Icons.restaurant_outlined,
+                            iconColor: Colors.brown,
+                            title: 'Food Waste',
+                            selected: tempCategories.contains('food waste'),
+                            onTap: () {
+                              setModalState(() {
+                                _toggleSetValue(tempCategories, 'food waste');
+                              });
+                            },
+                          ),
+                          _buildCategoryTile(
+                            icon: Icons.checkroom_outlined,
+                            iconColor: Colors.purple,
+                            title: 'Clothing',
+                            selected: tempCategories.contains('clothing'),
+                            onTap: () {
+                              setModalState(() {
+                                _toggleSetValue(tempCategories, 'clothing');
                               });
                             },
                           ),
