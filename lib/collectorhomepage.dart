@@ -443,23 +443,70 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         isUpdatingStatus = true;
       });
 
+      //update pickup status
       await supabase
           .from('pickup')
           .update({'status': newStatus})
           .eq('id', pickupId!);
+
+      //if Completed → CO2 release
+      if (newStatus == 'Completed') {
+        // 🔥 取 pickup 数据
+        final pickupData = await supabase
+            .from('pickup')
+            .select('user_id, total_co2_reduction')
+            .eq('id', pickupId!)
+            .maybeSingle();
+
+        if (pickupData != null) {
+          final userId = pickupData['user_id'];
+          final pickupCo2 =
+          (pickupData['total_co2_reduction'] ?? 0).toDouble();
+
+          if (userId != null) {
+            //get user current co2
+            final profile = await supabase
+                .from('profiles')
+                .select('co2reduction')
+                .eq('id', userId)
+                .maybeSingle();
+
+            final currentCo2 =
+            (profile?['co2reduction'] ?? 0).toDouble();
+
+            final newTotal = currentCo2 + pickupCo2;
+
+            //update profile
+            await supabase
+                .from('profiles')
+                .update({'co2reduction': newTotal})
+                .eq('id', userId);
+          }
+        }
+
+        //stop tracking
+        _trackingTimer?.cancel();
+        _trackingTimer = null;
+      }
 
       if (!mounted) return;
 
       setState(() {
         selectedStatus = newStatus;
         selectedPickup?['status'] = newStatus;
+        if (newStatus == 'Completed') {
+          isTracking = false;
+        }
       });
 
       await loadAssignedPickups();
 
       if (showSnackBar) {
+        final extra = newStatus == 'Completed'
+            ? ' and CO₂ updated'
+            : '';
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Status updated to $newStatus')),
+          SnackBar(content: Text('Status updated to $newStatus$extra')),
         );
       }
     } catch (e) {

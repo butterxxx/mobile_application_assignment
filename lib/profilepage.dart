@@ -22,7 +22,6 @@ class ProfilePage extends StatefulWidget {
 class _ProfilePageState extends State<ProfilePage> {
   final TextEditingController fullNameController = TextEditingController();
   final TextEditingController phoneController = TextEditingController();
-  final TextEditingController addressController = TextEditingController();
 
   final supabase = Supabase.instance.client;
   final ImagePicker imagePicker = ImagePicker();
@@ -31,7 +30,7 @@ class _ProfilePageState extends State<ProfilePage> {
   bool isProfileLoading = true;
 
   String profileImageUrl = '';
-  int co2Reduction = 0;
+  double co2Reduction = 0;
 
   @override
   void initState() {
@@ -43,7 +42,6 @@ class _ProfilePageState extends State<ProfilePage> {
   void dispose() {
     fullNameController.dispose();
     phoneController.dispose();
-    addressController.dispose();
     super.dispose();
   }
 
@@ -63,19 +61,18 @@ class _ProfilePageState extends State<ProfilePage> {
           .maybeSingle();
 
       if (profile != null) {
-        fullNameController.text = profile['full_name'] ?? widget.fullName;
-        phoneController.text = profile['phone'] ?? '';
-        addressController.text = profile['address'] ?? '';
-        profileImageUrl = profile['profile_image_url'] ?? '';
-        co2Reduction = (profile['co2reduction'] ?? 0) as int;
+        fullNameController.text = (profile['full_name'] ?? widget.fullName).toString();
+        phoneController.text = (profile['phone'] ?? '').toString();
+        profileImageUrl = (profile['profile_image_url'] ?? '').toString();
+        co2Reduction = (profile['co2reduction'] ?? 0).toDouble();
       } else {
         fullNameController.text = widget.fullName;
         phoneController.text = '';
-        addressController.text = '';
         profileImageUrl = '';
         co2Reduction = 0;
       }
 
+      if (!mounted) return;
       setState(() {});
     } catch (e) {
       if (!mounted) return;
@@ -129,11 +126,11 @@ class _ProfilePageState extends State<ProfilePage> {
         'profile_image_url': imageUrl,
       }).eq('id', user.id);
 
+      if (!mounted) return;
       setState(() {
         profileImageUrl = imageUrl;
       });
 
-      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile image uploaded successfully')),
       );
@@ -162,7 +159,6 @@ class _ProfilePageState extends State<ProfilePage> {
         await supabase.from('profiles').update({
           'full_name': fullNameController.text.trim(),
           'phone': phoneController.text.trim(),
-          'address': addressController.text.trim(),
         }).eq('id', user.id);
       }
 
@@ -199,96 +195,93 @@ class _ProfilePageState extends State<ProfilePage> {
     );
   }
 
-  Widget _buildProfileField({
+  Widget _buildInputField({
     required String label,
     required TextEditingController controller,
-    required VoidCallback onEditTap,
-    int maxLines = 1,
+    required IconData icon,
+    TextInputType keyboardType = TextInputType.text,
+    bool enabled = true,
   }) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 14, 14),
-      child: Row(
-        crossAxisAlignment: maxLines > 1
-            ? CrossAxisAlignment.start
-            : CrossAxisAlignment.center,
-        children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              maxLines: maxLines,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF334155),
-              ),
-              decoration: InputDecoration(
-                isDense: true,
-                border: InputBorder.none,
-                labelText: label,
-                labelStyle: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF94A3B8),
-                ),
-              ),
-            ),
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: const Color(0xFFE8EEF3)),
+      ),
+      child: TextField(
+        controller: controller,
+        keyboardType: keyboardType,
+        enabled: enabled,
+        style: const TextStyle(
+          fontSize: 14,
+          fontWeight: FontWeight.w600,
+          color: Color(0xFF1E293B),
+        ),
+        decoration: InputDecoration(
+          border: InputBorder.none,
+          icon: Icon(
+            icon,
+            color: AppColors.primaryGreen,
+            size: 20,
           ),
-          GestureDetector(
-            onTap: onEditTap,
-            child: const Padding(
-              padding: EdgeInsets.only(left: 10, top: 4),
-              child: Icon(
-                Icons.edit_square,
-                color: AppColors.primaryGreen,
-                size: 22,
-              ),
-            ),
+          labelText: label,
+          labelStyle: const TextStyle(
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFF94A3B8),
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildSettingsTile({
+  Widget _buildSimpleTile({
     required IconData icon,
     required String title,
     required Color iconColor,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFF0F2F5)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(19),
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: const Color(0xFFE8EEF3)),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: iconColor.withOpacity(0.12),
+                borderRadius: BorderRadius.circular(19),
+              ),
+              child: Icon(icon, color: iconColor, size: 20),
             ),
-            child: Icon(icon, color: iconColor, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Text(
-              title,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1E293B),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: Color(0xFF1E293B),
+                ),
               ),
             ),
-          ),
-          const Icon(
-            Icons.chevron_right,
-            color: Color(0xFFCBD5E1),
-          ),
-        ],
+            const Icon(
+              Icons.chevron_right,
+              color: Color(0xFFCBD5E1),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -298,36 +291,17 @@ class _ProfilePageState extends State<ProfilePage> {
       clipBehavior: Clip.none,
       children: [
         CircleAvatar(
-          radius: 46,
-          backgroundColor: const Color(0xFFF2D5B4),
+          radius: 42,
+          backgroundColor: const Color(0xFFE2E8F0),
           backgroundImage:
           profileImageUrl.isNotEmpty ? NetworkImage(profileImageUrl) : null,
           child: profileImageUrl.isEmpty
               ? const Icon(
             Icons.person,
-            size: 56,
-            color: Colors.brown,
+            size: 42,
+            color: Color(0xFF64748B),
           )
               : null,
-        ),
-        Positioned(
-          left: -2,
-          top: -2,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-            decoration: BoxDecoration(
-              color: const Color(0xFFFFC93C),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: const Text(
-              'Lvl.12',
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.w800,
-                color: Colors.black87,
-              ),
-            ),
-          ),
         ),
         Positioned(
           right: -2,
@@ -335,12 +309,12 @@ class _ProfilePageState extends State<ProfilePage> {
           child: GestureDetector(
             onTap: isLoading ? null : uploadProfileImage,
             child: Container(
-              width: 34,
-              height: 34,
+              width: 32,
+              height: 32,
               decoration: BoxDecoration(
-                color: const Color(0xFF22C55E),
+                color: AppColors.primaryGreen,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 3),
+                border: Border.all(color: Colors.white, width: 2.5),
               ),
               child: isLoading
                   ? const Padding(
@@ -351,9 +325,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
               )
                   : const Icon(
-                Icons.edit,
+                Icons.camera_alt,
                 color: Colors.white,
-                size: 17,
+                size: 16,
               ),
             ),
           ),
@@ -364,223 +338,240 @@ class _ProfilePageState extends State<ProfilePage> {
 
   @override
   Widget build(BuildContext context) {
-    final username = widget.email.split('@').first;
+    final displayName = fullNameController.text.trim().isEmpty
+        ? widget.fullName
+        : fullNameController.text.trim();
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF9),
+      backgroundColor: const Color(0xFFF6F8F7),
       body: isProfileLoading
           ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
+          : SafeArea(
         child: Column(
           children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(20, 46, 20, 28),
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    Color(0xFF006B47),
-                    Color(0xFF045C40),
-                  ],
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                ),
-                borderRadius: BorderRadius.vertical(
-                  bottom: Radius.circular(28),
-                ),
-              ),
-              child: Column(
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Row(
                 children: [
-                  Row(
-                    children: [
-                      InkWell(
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          width: 40,
-                          height: 40,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios_new,
-                            size: 18,
-                          ),
-                        ),
+                  InkWell(
+                    onTap: () => Navigator.pop(context),
+                    borderRadius: BorderRadius.circular(18),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                    ],
-                  ),
-                  const SizedBox(height: 18),
-                  _buildProfileAvatar(),
-                  const SizedBox(height: 14),
-                  Text(
-                    fullNameController.text.isEmpty
-                        ? widget.fullName
-                        : fullNameController.text,
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w800,
-                      color: Colors.white,
+                      child: const Icon(
+                        Icons.arrow_back_ios_new,
+                        size: 18,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        widget.email,
-                        style: const TextStyle(
-                          color: Color(0xFFD1FAE5),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
+                  const SizedBox(width: 12),
+                  const Expanded(
+                    child: Text(
+                      'My Profile',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF1E293B),
                       ),
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Text(
-                          'PRO',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.redAccent,
-                          ),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 14, 20, 30),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+            Expanded(
+              child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
                 children: [
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
-                    child: Text(
-                      'PERSONAL INFORMATION',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF94A3B8),
-                        letterSpacing: 1,
-                      ),
-                    ),
-                  ),
                   Container(
+                    padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(22),
-                      border: Border.all(color: const Color(0xFFF0F2F5)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.03),
-                          blurRadius: 8,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
+                      gradient: const LinearGradient(
+                        colors: [
+                          Color(0xFF0A7A53),
+                          Color(0xFF0F9D7A),
+                        ],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(24),
                     ),
                     child: Column(
                       children: [
-                        _buildProfileField(
-                          label: 'FULL NAME',
-                          controller: fullNameController,
-                          onEditTap: () {},
-                        ),
-                        const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                        _buildProfileField(
-                          label: 'PHONE NUMBER',
-                          controller: phoneController,
-                          onEditTap: () {},
-                        ),
-                        const Divider(height: 1, color: Color(0xFFF1F5F9)),
-                        _buildProfileField(
-                          label: 'PRIMARY ADDRESS',
-                          controller: addressController,
-                          onEditTap: () {},
-                          maxLines: 2,
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 18,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFF0F2F5)),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(0.02),
-                          blurRadius: 6,
-                          offset: const Offset(0, 3),
-                        ),
-                      ],
-                    ),
-                    child: Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Total CO2 Reduction',
-                            style: TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.w700,
-                              color: Color(0xFF1E293B),
-                            ),
-                          ),
-                        ),
+                        _buildProfileAvatar(),
+                        const SizedBox(height: 14),
                         Text(
-                          '$co2Reduction',
+                          displayName,
+                          textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
-                            color: AppColors.primaryGreen,
+                            color: Colors.white,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          widget.email,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 13,
+                            color: Color(0xFFD1FAE5),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 14,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withOpacity(0.14),
+                            borderRadius: BorderRadius.circular(18),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 38,
+                                height: 38,
+                                decoration: BoxDecoration(
+                                  color: Colors.white.withOpacity(0.18),
+                                  borderRadius: BorderRadius.circular(19),
+                                ),
+                                child: const Icon(
+                                  Icons.eco_outlined,
+                                  color: Colors.white,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              const Expanded(
+                                child: Text(
+                                  'Total CO₂ Reduction',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              Text(
+                                co2Reduction.toStringAsFixed(2),
+                                style: const TextStyle(
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.w800,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 18),
                   const Padding(
                     padding: EdgeInsets.only(left: 4, bottom: 8),
                     child: Text(
-                      'ACCOUNT & SETTINGS',
+                      'PERSONAL INFO',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF94A3B8),
-                        letterSpacing: 1,
+                        letterSpacing: 0.8,
                       ),
                     ),
                   ),
-                  _buildSettingsTile(
+                  _buildInputField(
+                    label: 'Full Name',
+                    controller: fullNameController,
+                    icon: Icons.person_outline,
+                  ),
+                  _buildInputField(
+                    label: 'Phone Number',
+                    controller: phoneController,
+                    icon: Icons.phone_outlined,
+                    keyboardType: TextInputType.phone,
+                  ),
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 18),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF1F5F9),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: const Color(0xFFE8EEF3)),
+                    ),
+                    child: TextField(
+                      controller: TextEditingController(text: widget.email),
+                      enabled: false,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Color(0xFF64748B),
+                      ),
+                      decoration: const InputDecoration(
+                        border: InputBorder.none,
+                        icon: Icon(
+                          Icons.email_outlined,
+                          color: Color(0xFF94A3B8),
+                          size: 20,
+                        ),
+                        labelText: 'Email',
+                        labelStyle: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: Color(0xFF94A3B8),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const Padding(
+                    padding: EdgeInsets.only(left: 4, bottom: 8),
+                    child: Text(
+                      'ACCOUNT',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF94A3B8),
+                        letterSpacing: 0.8,
+                      ),
+                    ),
+                  ),
+                  _buildSimpleTile(
                     icon: Icons.lock_outline,
                     title: 'Change Password',
                     iconColor: Colors.blue,
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Change Password coming soon'),
+                        ),
+                      );
+                    },
                   ),
-                  _buildSettingsTile(
-                    icon: Icons.cancel_outlined,
-                    title: 'Inactivate Account',
+                  _buildSimpleTile(
+                    icon: Icons.person_off_outlined,
+                    title: 'Deactivate Account',
                     iconColor: Colors.redAccent,
+                    onTap: () {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Deactivate Account coming soon'),
+                        ),
+                      );
+                    },
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 10),
                   SizedBox(
                     width: double.infinity,
-                    height: 58,
+                    height: 52,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryGreen,
@@ -592,29 +583,32 @@ class _ProfilePageState extends State<ProfilePage> {
                       ),
                       onPressed: isLoading ? null : saveProfile,
                       child: isLoading
-                          ? const CircularProgressIndicator(
-                        color: Colors.white,
+                          ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2.3,
+                        ),
                       )
                           : const Text(
                         'Save Changes',
                         style: TextStyle(
-                          fontSize: 18,
+                          fontSize: 16,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 16),
-                  Center(
-                    child: GestureDetector(
-                      onTap: logOut,
-                      child: const Text(
-                        'Log Out',
-                        style: TextStyle(
-                          color: Colors.redAccent,
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
+                  const SizedBox(height: 14),
+                  TextButton(
+                    onPressed: logOut,
+                    child: const Text(
+                      'Log Out',
+                      style: TextStyle(
+                        color: Colors.redAccent,
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
