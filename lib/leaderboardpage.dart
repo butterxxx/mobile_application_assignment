@@ -51,9 +51,38 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
         params: {'period': period},
       );
 
-      final data = (response as List)
+      print('leaderboard rpc response: $response');
+
+      if (response == null) {
+        if (!mounted) return;
+        setState(() {
+          leaderboardUsers = [];
+          currentUser = null;
+          isLoading = false;
+          errorMessage = 'Leaderboard returned no data.';
+        });
+        return;
+      }
+
+      if (response is! List) {
+        if (!mounted) return;
+        setState(() {
+          leaderboardUsers = [];
+          currentUser = null;
+          isLoading = false;
+          errorMessage = 'Unexpected leaderboard response format.';
+        });
+        return;
+      }
+
+      final data = response
           .map((e) => Map<String, dynamic>.from(e as Map))
           .toList();
+
+      print('leaderboard parsed count: ${data.length}');
+      if (data.isNotEmpty) {
+        print('leaderboard first row: ${data.first}');
+      }
 
       double parseDouble(dynamic value) {
         if (value == null) return 0;
@@ -84,6 +113,8 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
         };
       }).toList();
 
+      print('leaderboard users count: ${rankedUsers.length}');
+
       Map<String, dynamic>? loggedInUser;
       for (final user in rankedUsers) {
         if (user['isCurrentUser'] == true) {
@@ -99,6 +130,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
         isLoading = false;
       });
     } catch (e) {
+      print('loadLeaderboard error: $e');
       if (!mounted) return;
       setState(() {
         errorMessage = 'Failed to load leaderboard: $e';
@@ -109,6 +141,12 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final Color green = const Color(0xFF7ED957);
     final Color darkGreen = const Color(0xFF19C37D);
     final Color lightBg = const Color(0xFFF7FAF8);
@@ -116,10 +154,22 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
     final Color textDark = const Color(0xFF1F2A24);
     final Color textSoft = const Color(0xFF7B8B84);
 
-    final topThree = leaderboardUsers.take(3).toList();
-    final remainingUsers = leaderboardUsers.length > 3
-        ? leaderboardUsers.sublist(3)
+    //Check if there is any real activity data (not all zeros)
+    bool hasRealData = leaderboardUsers.any(
+          (u) => (u['co2'] as double) > 0 || (u['items'] as int) > 0,
+    );
+
+    //Hide podium when all users have zero activity
+    final topThree = hasRealData
+        ? leaderboardUsers.take(3).toList()
         : <Map<String, dynamic>>[];
+
+    // If podium is hidden, show full list starting from rank 1
+    final remainingUsers = hasRealData
+        ? (leaderboardUsers.length > 3
+        ? leaderboardUsers.sublist(3)
+        : <Map<String, dynamic>>[])
+        : leaderboardUsers;
 
     return Scaffold(
       backgroundColor: lightBg,
@@ -127,24 +177,24 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
         backgroundColor: lightBg,
         elevation: 0,
         centerTitle: false,
-        leadingWidth: 42,
+        leadingWidth: rw(42),
         leading: IconButton(
-          padding: const EdgeInsets.only(left: 10),
-          icon: const Icon(
+          padding: EdgeInsets.only(left: rw(10)),
+          icon: Icon(
             Icons.arrow_back_ios_new_rounded,
-            size: 18,
-            color: Color(0xFF1F2A24),
+            size: rw(18),
+            color: const Color(0xFF1F2A24),
           ),
           onPressed: () {
             Navigator.pop(context);
           },
         ),
-        titleSpacing: 2,
+        titleSpacing: rw(2),
         title: Text(
           'Leaderboard',
           style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.w700,
+            fontSize: rf(22),
+            fontWeight: FontWeight.w800,
             color: textDark,
           ),
         ),
@@ -152,9 +202,9 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
       body: SafeArea(
         child: Column(
           children: [
-            const SizedBox(height: 6),
+            SizedBox(height: rw(6)),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: rw(16)),
               child: _LeaderboardTabBar(
                 selectedTab: selectedTab,
                 onChanged: (value) async {
@@ -165,7 +215,7 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                 },
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(10)),
             if (isLoading)
               const Expanded(
                 child: Center(
@@ -176,13 +226,13 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
               Expanded(
                 child: Center(
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    padding: EdgeInsets.symmetric(horizontal: rw(24)),
                     child: Text(
                       errorMessage!,
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         color: textSoft,
-                        fontSize: 14,
+                        fontSize: rf(13),
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -196,8 +246,8 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                       'No leaderboard data yet',
                       style: TextStyle(
                         color: textSoft,
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
+                        fontSize: rf(13),
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                   ),
@@ -207,11 +257,11 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                   child: RefreshIndicator(
                     onRefresh: loadLeaderboard,
                     child: ListView(
-                      padding: const EdgeInsets.only(bottom: 24),
+                      padding: EdgeInsets.only(bottom: rw(24)),
                       children: [
                         if (currentUser != null) ...[
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: EdgeInsets.symmetric(horizontal: rw(16)),
                             child: _CurrentUserCard(
                               user: currentUser!,
                               green: green,
@@ -232,11 +282,11 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                               },
                             ),
                           ),
-                          const SizedBox(height: 18),
+                          SizedBox(height: rw(16)),
                         ],
                         if (topThree.isNotEmpty) ...[
                           Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            padding: EdgeInsets.symmetric(horizontal: rw(16)),
                             child: _TopThreeSectionFlexible(
                               users: topThree,
                               darkGreen: darkGreen,
@@ -244,14 +294,14 @@ class _LeaderboardPageState extends State<LeaderboardPage> {
                               textSoft: textSoft,
                             ),
                           ),
-                          const SizedBox(height: 20),
+                          SizedBox(height: rw(18)),
                         ],
                         Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 0),
+                          padding: EdgeInsets.fromLTRB(rw(16), 0, rw(16), 0),
                           child: Column(
                             children: remainingUsers.map((user) {
                               return Padding(
-                                padding: const EdgeInsets.only(bottom: 12),
+                                padding: EdgeInsets.only(bottom: rw(12)),
                                 child: _LeaderboardListTile(
                                   user: user,
                                   textDark: textDark,
@@ -285,36 +335,51 @@ class _LeaderboardTabBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tabs = ['Weekly', 'Monthly', 'All Time'];
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
 
     return Container(
-      height: 50,
-      padding: const EdgeInsets.all(4),
+      padding: EdgeInsets.all(rw(5)),
       decoration: BoxDecoration(
-        color: const Color(0xFFE4ECE8),
-        borderRadius: BorderRadius.circular(28),
+        color: const Color(0xFFEFF3F1),
+        borderRadius: BorderRadius.circular(rw(18)),
       ),
       child: Row(
         children: tabs.map((tab) {
           final bool isSelected = selectedTab == tab;
+
           return Expanded(
             child: GestureDetector(
               onTap: () => onChanged(tab),
               child: AnimatedContainer(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeInOut,
+                duration: const Duration(milliseconds: 180),
+                padding: EdgeInsets.symmetric(vertical: rw(10)),
                 decoration: BoxDecoration(
                   color: isSelected ? Colors.white : Colors.transparent,
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(rw(14)),
+                  boxShadow: isSelected
+                      ? [
+                    BoxShadow(
+                      color: Colors.black.withOpacity(0.04),
+                      blurRadius: rw(6),
+                      offset: Offset(0, rw(2)),
+                    ),
+                  ]
+                      : [],
                 ),
-                alignment: Alignment.center,
-                child: Text(
-                  tab,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? const Color(0xFF1F2A24)
-                        : const Color(0xFF7B8B84),
+                child: Center(
+                  child: Text(
+                    tab,
+                    style: TextStyle(
+                      fontSize: rf(12),
+                      fontWeight: FontWeight.w700,
+                      color: isSelected
+                          ? const Color(0xFF1E293B)
+                          : const Color(0xFF64748B),
+                    ),
                   ),
                 ),
               ),
@@ -351,12 +416,18 @@ class _CurrentUserCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final String imageUrl = (user['profileImageUrl'] ?? '').toString();
 
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(rw(14)),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
+        borderRadius: BorderRadius.circular(rw(22)),
         border: Border.all(color: cardBorder),
         gradient: const LinearGradient(
           colors: [
@@ -370,8 +441,8 @@ class _CurrentUserCard extends StatelessWidget {
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.04),
-            blurRadius: 14,
-            offset: const Offset(0, 6),
+            blurRadius: rw(14),
+            offset: Offset(0, rw(6)),
           ),
         ],
       ),
@@ -381,11 +452,11 @@ class _CurrentUserCard extends StatelessWidget {
             clipBehavior: Clip.none,
             children: [
               Container(
-                width: 58,
-                height: 58,
+                width: rw(58),
+                height: rw(58),
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
-                  border: Border.all(color: darkGreen, width: 2),
+                  border: Border.all(color: darkGreen, width: rw(2)),
                   color: const Color(0xFFF7F7F7),
                 ),
                 child: ClipOval(
@@ -395,31 +466,33 @@ class _CurrentUserCard extends StatelessWidget {
                     fit: BoxFit.cover,
                     errorBuilder: (_, __, ___) => _InitialAvatar(
                       name: user['name'],
-                      size: 58,
-                      fontSize: 20,
+                      size: rw(58),
+                      fontSize: rf(18),
                     ),
                   )
                       : _InitialAvatar(
                     name: user['name'],
-                    size: 58,
-                    fontSize: 20,
+                    size: rw(58),
+                    fontSize: rf(18),
                   ),
                 ),
               ),
               Positioned(
-                right: -4,
-                bottom: -4,
+                right: -rw(4),
+                bottom: -rw(4),
                 child: Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: rw(7),
+                    vertical: rw(3),
+                  ),
                   decoration: BoxDecoration(
                     color: darkGreen,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(rw(12)),
                   ),
                   child: Text(
                     '#${user['rank']}',
-                    style: const TextStyle(
-                      fontSize: 11,
+                    style: TextStyle(
+                      fontSize: rf(10.5),
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                     ),
@@ -428,7 +501,7 @@ class _CurrentUserCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(width: 14),
+          SizedBox(width: rw(14)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -436,38 +509,38 @@ class _CurrentUserCard extends StatelessWidget {
                 Text(
                   'YOUR RANK',
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: rf(10.5),
                     fontWeight: FontWeight.w700,
                     color: textSoft,
                     letterSpacing: 0.8,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: rw(4)),
                 Text(
                   user['name'],
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 20,
+                    fontSize: rf(18),
                     fontWeight: FontWeight.w700,
                     color: textDark,
                   ),
                 ),
-                const SizedBox(height: 6),
+                SizedBox(height: rw(6)),
                 Wrap(
-                  spacing: 10,
-                  runSpacing: 4,
+                  spacing: rw(10),
+                  runSpacing: rw(4),
                   crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(Icons.eco_rounded, size: 16, color: darkGreen),
-                        const SizedBox(width: 4),
+                        Icon(Icons.eco_rounded, size: rw(16), color: darkGreen),
+                        SizedBox(width: rw(4)),
                         Text(
                           '${(user['co2'] as double).toStringAsFixed(2)} kg CO2',
                           style: TextStyle(
-                            fontSize: 13,
+                            fontSize: rf(12.5),
                             fontWeight: FontWeight.w600,
                             color: darkGreen,
                           ),
@@ -476,12 +549,15 @@ class _CurrentUserCard extends StatelessWidget {
                     ),
                     Text(
                       '•',
-                      style: TextStyle(color: textSoft),
+                      style: TextStyle(
+                        color: textSoft,
+                        fontSize: rf(11),
+                      ),
                     ),
                     Text(
                       '${user['items']} items',
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: rf(12),
                         color: textSoft,
                         fontWeight: FontWeight.w500,
                       ),
@@ -489,11 +565,11 @@ class _CurrentUserCard extends StatelessWidget {
                   ],
                 ),
                 if (showHint) ...[
-                  const SizedBox(height: 6),
+                  SizedBox(height: rw(6)),
                   Text(
                     'Detailed stats available in All Time view',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: rf(10.5),
                       color: textSoft.withOpacity(0.7),
                       fontWeight: FontWeight.w500,
                     ),
@@ -503,19 +579,19 @@ class _CurrentUserCard extends StatelessWidget {
             ),
           ),
           if (canViewStats) ...[
-            const SizedBox(width: 8),
+            SizedBox(width: rw(8)),
             GestureDetector(
               onTap: onViewStats,
               child: Container(
-                width: 42,
-                height: 42,
+                width: rw(42),
+                height: rw(42),
                 decoration: BoxDecoration(
                   color: const Color(0xFFEAF8F0),
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(rw(14)),
                 ),
                 child: Icon(
                   Icons.arrow_forward_ios_rounded,
-                  size: 18,
+                  size: rw(18),
                   color: darkGreen,
                 ),
               ),
@@ -542,13 +618,17 @@ class _TopThreeSectionFlexible extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+
     if (users.length == 1) {
       return Row(
         children: [
           Expanded(
             child: _TopRankCard(
               user: users[0],
-              height: 132,
+              height: rw(132),
               bgColor: const Color(0xFFE7F8EE),
               ringColor: darkGreen,
               textDark: textDark,
@@ -567,18 +647,18 @@ class _TopThreeSectionFlexible extends StatelessWidget {
           Expanded(
             child: _TopRankCard(
               user: users[1],
-              height: 108,
+              height: rw(108),
               bgColor: const Color(0xFFEFF2F6),
               ringColor: const Color(0xFFC0C8D4),
               textDark: textDark,
               textSoft: textSoft,
             ),
           ),
-          const SizedBox(width: 10),
+          SizedBox(width: rw(10)),
           Expanded(
             child: _TopRankCard(
               user: users[0],
-              height: 132,
+              height: rw(132),
               bgColor: const Color(0xFFE7F8EE),
               ringColor: darkGreen,
               textDark: textDark,
@@ -600,18 +680,18 @@ class _TopThreeSectionFlexible extends StatelessWidget {
         Expanded(
           child: _TopRankCard(
             user: second,
-            height: 108,
+            height: rw(108),
             bgColor: const Color(0xFFEFF2F6),
             ringColor: const Color(0xFFC0C8D4),
             textDark: textDark,
             textSoft: textSoft,
           ),
         ),
-        const SizedBox(width: 10),
+        SizedBox(width: rw(10)),
         Expanded(
           child: _TopRankCard(
             user: first,
-            height: 132,
+            height: rw(132),
             bgColor: const Color(0xFFE7F8EE),
             ringColor: darkGreen,
             textDark: textDark,
@@ -619,11 +699,11 @@ class _TopThreeSectionFlexible extends StatelessWidget {
             isChampion: true,
           ),
         ),
-        const SizedBox(width: 10),
+        SizedBox(width: rw(10)),
         Expanded(
           child: _TopRankCard(
             user: third,
-            height: 100,
+            height: rw(100),
             bgColor: const Color(0xFFF8F0E7),
             ringColor: const Color(0xFFE49A4A),
             textDark: textDark,
@@ -662,6 +742,12 @@ class _TopRankCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final rank = user['rank'] as int;
     final String imageUrl = (user['profileImageUrl'] ?? '').toString();
 
@@ -672,14 +758,14 @@ class _TopRankCard extends StatelessWidget {
           alignment: Alignment.topCenter,
           children: [
             Container(
-              width: isChampion ? 70 : 60,
-              height: isChampion ? 70 : 60,
+              width: isChampion ? rw(70) : rw(60),
+              height: isChampion ? rw(70) : rw(60),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
                 color: Colors.white,
                 border: Border.all(
                   color: ringColor,
-                  width: isChampion ? 4 : 3,
+                  width: isChampion ? rw(4) : rw(3),
                 ),
               ),
               child: ClipOval(
@@ -689,52 +775,55 @@ class _TopRankCard extends StatelessWidget {
                   fit: BoxFit.cover,
                   errorBuilder: (_, __, ___) => _InitialAvatar(
                     name: user['name'],
-                    size: isChampion ? 70 : 60,
-                    fontSize: 20,
+                    size: isChampion ? rw(70) : rw(60),
+                    fontSize: rf(18),
                   ),
                 )
                     : _InitialAvatar(
                   name: user['name'],
-                  size: isChampion ? 70 : 60,
-                  fontSize: 20,
+                  size: isChampion ? rw(70) : rw(60),
+                  fontSize: rf(18),
                 ),
               ),
             ),
             Positioned(
-              top: -16,
+              top: -rw(16),
               child: Container(
-                width: 30,
-                height: 30,
+                width: rw(30),
+                height: rw(30),
                 decoration: BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.06),
-                      blurRadius: 4,
-                      offset: const Offset(0, 2),
+                      blurRadius: rw(4),
+                      offset: Offset(0, rw(2)),
                     ),
                   ],
                 ),
                 alignment: Alignment.center,
                 child: Icon(
                   Icons.emoji_events_rounded,
-                  size: 16,
+                  size: rw(16),
                   color: _getTrophyColor(rank),
                 ),
               ),
             ),
           ],
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: rw(8)),
         Container(
           height: height,
           width: double.infinity,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
+          padding: EdgeInsets.symmetric(
+            horizontal: rw(8),
+            vertical: rw(10),
+          ),
           decoration: BoxDecoration(
             color: bgColor,
-            borderRadius: const BorderRadius.vertical(
-              top: Radius.circular(20),
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(rw(20)),
             ),
           ),
           child: Column(
@@ -746,32 +835,32 @@ class _TopRankCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: isChampion ? 13 : 12,
+                  fontSize: isChampion ? rf(12.5) : rf(11.5),
                   height: 1.15,
                   fontWeight: FontWeight.w700,
                   color: isChampion ? ringColor : textDark,
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: rw(6)),
               Text(
                 '${(user['co2'] as double).toStringAsFixed(2)} kg CO2',
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: isChampion ? 12.5 : 11.5,
+                  fontSize: isChampion ? rf(12) : rf(11),
                   height: 1.2,
                   fontWeight: FontWeight.w800,
                   color: textDark,
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: rw(4)),
               Text(
                 '${user['items']} items',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: rf(10),
                   color: textSoft,
                   fontWeight: FontWeight.w500,
                 ),
@@ -799,32 +888,38 @@ class _LeaderboardListTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final String imageUrl = (user['profileImageUrl'] ?? '').toString();
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      padding: EdgeInsets.symmetric(horizontal: rw(14), vertical: rw(14)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(rw(18)),
         border: Border.all(color: cardBorder),
       ),
       child: Row(
         children: [
           SizedBox(
-            width: 24,
+            width: rw(24),
             child: Text(
               '${user['rank']}',
               style: TextStyle(
-                fontSize: 18,
+                fontSize: rf(18),
                 fontWeight: FontWeight.w700,
                 color: textSoft,
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: rw(12)),
           Container(
-            width: 46,
-            height: 46,
+            width: rw(46),
+            height: rw(46),
             decoration: const BoxDecoration(
               shape: BoxShape.circle,
               color: Color(0xFFF6F6F6),
@@ -836,18 +931,18 @@ class _LeaderboardListTile extends StatelessWidget {
                 fit: BoxFit.cover,
                 errorBuilder: (_, __, ___) => _InitialAvatar(
                   name: user['name'],
-                  size: 46,
-                  fontSize: 16,
+                  size: rw(46),
+                  fontSize: rf(15),
                 ),
               )
                   : _InitialAvatar(
                 name: user['name'],
-                size: 46,
-                fontSize: 16,
+                size: rw(46),
+                fontSize: rf(15),
               ),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: rw(12)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -857,16 +952,16 @@ class _LeaderboardListTile extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: rf(14),
                     fontWeight: FontWeight.w700,
                     color: textDark,
                   ),
                 ),
-                const SizedBox(height: 4),
+                SizedBox(height: rw(4)),
                 Text(
                   '${user['items']} items',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: rf(11.5),
                     color: textSoft,
                     fontWeight: FontWeight.w500,
                   ),
@@ -874,22 +969,23 @@ class _LeaderboardListTile extends StatelessWidget {
               ],
             ),
           ),
+          SizedBox(width: rw(8)),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 '${(user['co2'] as double).toStringAsFixed(2)}kg',
                 style: TextStyle(
-                  fontSize: 18,
+                  fontSize: rf(16),
                   fontWeight: FontWeight.w800,
                   color: textDark,
                 ),
               ),
-              const SizedBox(height: 4),
+              SizedBox(height: rw(4)),
               Text(
                 'CO2 saved',
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: rf(10.5),
                   color: textSoft,
                   fontWeight: FontWeight.w500,
                 ),

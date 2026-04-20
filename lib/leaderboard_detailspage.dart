@@ -6,7 +6,8 @@ class LeaderboardDetailsPage extends StatefulWidget {
   const LeaderboardDetailsPage({super.key});
 
   @override
-  State<LeaderboardDetailsPage> createState() => _LeaderboardDetailsPageState();
+  State<LeaderboardDetailsPage> createState() =>
+      _LeaderboardDetailsPageState();
 }
 
 class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
@@ -17,6 +18,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
   _DetailsData? data;
   int? selectedMonthIndex;
   int? selectedWeeklyIndex;
+  int? selectedCategoryIndex;
 
   @override
   void initState() {
@@ -190,18 +192,6 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
         return total;
       }
 
-      double sumWeightBetween(DateTime start, DateTime end) {
-        double total = 0;
-        for (final event in completedEvents) {
-          final DateTime? d = event['date'] as DateTime?;
-          if (d == null) continue;
-          if (!d.isBefore(start) && d.isBefore(end)) {
-            total += parseDouble(event['weight']);
-          }
-        }
-        return total;
-      }
-
       final totalCo2 = completedEvents.fold<double>(
         0,
             (sum, event) => sum + parseDouble(event['co2']),
@@ -247,7 +237,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
         previousPeriodLabel: 'last month',
       );
 
-      final weeklyImpactLabel = _buildImpactLabel(
+      final weeklyImpact = _buildImpactResult(
         currentValue: weeklyCo2,
         previousValue: previousWeeklyCo2,
         growthPercent: weeklyGrowth,
@@ -284,12 +274,12 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
       }
 
       final categoryPalette = <Color>[
-        const Color(0xFF19C37D),
-        const Color(0xFF7ED957),
-        const Color(0xFFB6EFCF),
-        const Color(0xFFDDF6E7),
-        const Color(0xFF83D5B0),
-        const Color(0xFFA3E4C2),
+        const Color(0xFF19C37D), // Plastic
+        const Color(0xFF7ED957), // Paper
+        const Color(0xFF7DD3C7), // Glass
+        const Color(0xFF6B7280), // Metal
+        const Color(0xFF83D5B0), // Clothing
+        const Color(0xFFA3E4C2), // E-waste
       ];
 
       final categoryEntries = categoryMap.entries.toList()
@@ -306,6 +296,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
           _CategoryData(
             label: entry.key,
             value: percent,
+            count: entry.value,
             color: categoryPalette[i % categoryPalette.length],
             icon: iconForCategory(entry.key),
           ),
@@ -316,23 +307,28 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
         return DateTime(now.year, now.month - (6 - index), 1);
       });
 
-      final monthlyKg = <double>[];
+      final monthlyCo2Trend = <double>[];
       final monthlyLabels = <String>[];
 
       for (final monthStart in last7Months) {
         final nextMonth = DateTime(monthStart.year, monthStart.month + 1, 1);
-        monthlyKg.add(sumWeightBetween(monthStart, nextMonth));
+        monthlyCo2Trend.add(sumCo2Between(monthStart, nextMonth));
         monthlyLabels.add(_monthShort(monthStart.month));
       }
 
-      int bestMonthIndex = 0;
+      int bestMonthIndex = -1;
       double bestMonthValue = 0;
-      for (int i = 0; i < monthlyKg.length; i++) {
-        if (monthlyKg[i] > bestMonthValue) {
-          bestMonthValue = monthlyKg[i];
+      for (int i = 0; i < monthlyCo2Trend.length; i++) {
+        if (monthlyCo2Trend[i] > bestMonthValue) {
+          bestMonthValue = monthlyCo2Trend[i];
           bestMonthIndex = i;
         }
       }
+
+      final String bestMonthLabel =
+      bestMonthValue > 0 && bestMonthIndex >= 0
+          ? monthlyLabels[bestMonthIndex]
+          : 'No data';
 
       final last7Days = List.generate(7, (index) {
         return startOfToday(now).subtract(Duration(days: 6 - index));
@@ -389,28 +385,30 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
           totalItems: totalItems,
           monthlyCo2: monthlyCo2,
           avgItemsPerWeek: avgItemsPerWeek,
-          bestMonthLabel: monthlyLabels[bestMonthIndex],
+          bestMonthLabel: bestMonthLabel,
           bestMonthValue: bestMonthValue,
           monthlyInsightTitle: monthlyInsightTitle,
           monthlyGrowthInsight: monthlyInsight,
-          weeklyImpactLabel: weeklyImpactLabel,
+          weeklyImpact: weeklyImpact,
           weeklyTrend: weeklyTrend,
           weeklyLabels: weeklyLabels,
-          monthlyKg: monthlyKg,
+          monthlyCo2Trend: monthlyCo2Trend,
           monthlyLabels: monthlyLabels,
           categoryData: chartCategories.isEmpty
               ? [
             const _CategoryData(
               label: 'No data',
               value: 100,
+              count: 0,
               color: Color(0xFFEAF4EE),
               icon: Icons.recycling_rounded,
             )
           ]
               : chartCategories,
         );
-        selectedMonthIndex = _highestIndex(monthlyKg);
+        selectedMonthIndex = _highestIndex(monthlyCo2Trend);
         selectedWeeklyIndex = _highestIndex(weeklyTrend);
+        selectedCategoryIndex = null;
         isLoading = false;
       });
     } catch (e) {
@@ -436,14 +434,14 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
     }
 
     if (difference > 0) {
-      return 'Activity is improving';
+      return 'Activity increased this month';
     }
 
     if (difference < 0) {
-      return 'Activity decreased';
+      return 'Activity decreased this month';
     }
 
-    return 'No change in activity';
+    return 'No change this month';
   }
 
   String _buildComparisonInsight({
@@ -459,42 +457,85 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
     }
 
     if (previousValue <= 0 && currentValue > 0) {
-      return 'You reduced ${currentValue.toStringAsFixed(2)} kg CO2 in $periodLabel, compared to no completed recycling in $previousPeriodLabel.';
+      return 'You started recycling in $periodLabel and reduced ${currentValue.toStringAsFixed(2)} kg CO2.';
     }
 
     if (difference > 0) {
-      return 'You recycled ${difference.toStringAsFixed(2)} kg (+${growthPercent.toStringAsFixed(0)}%) more CO2 this month compared to last month.';
+      return 'You reduced ${difference.toStringAsFixed(2)} kg more CO2 in $periodLabel than in $previousPeriodLabel.';
     }
 
     if (difference < 0) {
-      return 'You recycled ${difference.abs().toStringAsFixed(2)} kg (${growthPercent.toStringAsFixed(0)}%) less CO2 this month compared to last month.';
+      return 'You reduced ${difference.abs().toStringAsFixed(2)} kg less CO2 in $periodLabel than in $previousPeriodLabel.';
     }
 
-    return 'You recycled the same amount of CO2 this month as last month.';
+    return 'You reduced the same amount of CO2 in $periodLabel as in $previousPeriodLabel.';
   }
 
-  String _buildImpactLabel({
+  _ImpactResult _buildImpactResult({
     required double currentValue,
     required double previousValue,
     required double growthPercent,
   }) {
     if (previousValue <= 0 && currentValue <= 0) {
-      return '0%';
+      return const _ImpactResult(
+        text: 'No activity',
+        color: Color(0xFF7B8B84),
+        icon: Icons.remove_rounded,
+      );
     }
+
     if (previousValue <= 0 && currentValue > 0) {
-      return 'No activity last week';
+      return const _ImpactResult(
+        text: 'New this week',
+        color: Color(0xFF0891B2),
+        icon: Icons.north_east_rounded,
+      );
     }
-    final sign = growthPercent > 0 ? '+' : '';
-    return '$sign${growthPercent.toStringAsFixed(0)}%';
+
+    if (growthPercent > 0) {
+      return _ImpactResult(
+        text: '+${growthPercent.toStringAsFixed(0)}%',
+        color: const Color(0xFF0F9D7A),
+        icon: Icons.north_rounded,
+      );
+    }
+
+    if (growthPercent < 0) {
+      return _ImpactResult(
+        text: '${growthPercent.abs().toStringAsFixed(0)}%',
+        color: const Color(0xFF1F2A24),
+        icon: Icons.south_rounded,
+      );
+    }
+
+    return const _ImpactResult(
+      text: 'No change',
+      color: Color(0xFF7B8B84),
+      icon: Icons.remove_rounded,
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     const Color darkGreen = Color(0xFF19C37D);
     const Color lightBg = Color(0xFFF7FAF8);
     const Color textDark = Color(0xFF1F2A24);
     const Color textSoft = Color(0xFF7B8B84);
     const Color borderColor = Color(0xFFE7EFEA);
+
+    final _CategoryData? selectedCategory =
+    data != null &&
+        selectedCategoryIndex != null &&
+        selectedCategoryIndex! >= 0 &&
+        selectedCategoryIndex! < data!.categoryData.length
+        ? data!.categoryData[selectedCategoryIndex!]
+        : null;
 
     return Scaffold(
       backgroundColor: lightBg,
@@ -503,11 +544,11 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
         elevation: 0,
         centerTitle: false,
         titleSpacing: 0,
-        leadingWidth: 40,
-        title: const Text(
+        leadingWidth: rw(40),
+        title: Text(
           'My Recycling Stats',
           style: TextStyle(
-            fontSize: 22,
+            fontSize: rf(21),
             fontWeight: FontWeight.w800,
             color: textDark,
           ),
@@ -519,12 +560,12 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
             : errorMessage != null
             ? Center(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
+            padding: EdgeInsets.symmetric(horizontal: rw(24)),
             child: Text(
               errorMessage!,
               textAlign: TextAlign.center,
-              style: const TextStyle(
-                fontSize: 13,
+              style: TextStyle(
+                fontSize: rf(12.5),
                 color: textSoft,
                 fontWeight: FontWeight.w500,
               ),
@@ -532,23 +573,28 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
           ),
         )
             : data == null
-            ? const Center(
+            ? Center(
           child: Text(
             'No stats found',
             style: TextStyle(
-              fontSize: 13,
+              fontSize: rf(12.5),
               color: textSoft,
               fontWeight: FontWeight.w500,
             ),
           ),
         )
             : ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+          padding: EdgeInsets.fromLTRB(
+            rw(16),
+            rw(8),
+            rw(16),
+            rw(28),
+          ),
           children: [
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.all(rw(18)),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(30),
+                borderRadius: BorderRadius.circular(rw(30)),
                 gradient: const LinearGradient(
                   colors: [
                     Colors.white,
@@ -562,8 +608,8 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 boxShadow: [
                   BoxShadow(
                     color: Colors.black.withOpacity(0.05),
-                    blurRadius: 16,
-                    offset: const Offset(0, 8),
+                    blurRadius: rw(16),
+                    offset: Offset(0, rw(8)),
                   ),
                 ],
               ),
@@ -572,13 +618,13 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                   Row(
                     children: [
                       Container(
-                        width: 60,
-                        height: 60,
+                        width: rw(60),
+                        height: rw(60),
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           border: Border.all(
                             color: darkGreen,
-                            width: 2.5,
+                            width: rw(2.5),
                           ),
                           color: const Color(0xFFF7F7F7),
                         ),
@@ -590,25 +636,25 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                             errorBuilder: (_, __, ___) =>
                                 _InitialAvatar(
                                   name: data!.name,
-                                  size: 60,
-                                  fontSize: 22,
+                                  size: rw(60),
+                                  fontSize: rf(20),
                                 ),
                           )
                               : _InitialAvatar(
                             name: data!.name,
-                            size: 60,
-                            fontSize: 22,
+                            size: rw(60),
+                            fontSize: rf(20),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 14),
+                      SizedBox(width: rw(14)),
                       Expanded(
                         child: Text(
                           data!.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 21,
+                          style: TextStyle(
+                            fontSize: rf(18),
                             fontWeight: FontWeight.w800,
                             color: textDark,
                           ),
@@ -616,12 +662,13 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: rw(12)),
                   Container(
-                    padding: const EdgeInsets.all(12),
+                    padding: EdgeInsets.all(rw(12)),
                     decoration: BoxDecoration(
                       color: Colors.white.withOpacity(0.92),
-                      borderRadius: BorderRadius.circular(24),
+                      borderRadius:
+                      BorderRadius.circular(rw(24)),
                       border: Border.all(color: borderColor),
                     ),
                     child: Row(
@@ -634,7 +681,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                             subtitle: 'CO2 reduced',
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        SizedBox(width: rw(12)),
                         Expanded(
                           child: _HeroStat(
                             title: 'Ranking',
@@ -648,7 +695,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(18)),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -661,7 +708,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                     icon: Icons.eco_rounded,
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: rw(12)),
                 Expanded(
                   child: _SummaryCard(
                     title: 'Recycled Items',
@@ -672,7 +719,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            SizedBox(height: rw(12)),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -684,56 +731,58 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                     icon: Icons.trending_up_rounded,
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: rw(12)),
                 Expanded(
                   child: _SummaryCard(
                     title: 'Best Month',
                     value: data!.bestMonthLabel,
-                    subtitle:
-                    '${data!.bestMonthValue.toStringAsFixed(2)} kg recycled',
+                    subtitle: data!.bestMonthValue > 0
+                        ? '${data!.bestMonthValue.toStringAsFixed(2)} kg CO2 reduced'
+                        : 'No CO2 reduction record yet',
                     icon: Icons.star_rounded,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(18)),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
                   child: Container(
-                    height: 160,
-                    padding: const EdgeInsets.all(18),
+                    height: rw(160),
+                    padding: EdgeInsets.all(rw(18)),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius:
+                      BorderRadius.circular(rw(28)),
                       border: Border.all(color: borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment:
                       CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
                             Icon(
                               Icons.local_fire_department_rounded,
-                              color: Color(0xFF19C37D),
-                              size: 22,
+                              color: const Color(0xFF19C37D),
+                              size: rw(22),
                             ),
-                            SizedBox(width: 8),
+                            SizedBox(width: rw(8)),
                             Text(
                               'Streak',
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: rf(16),
                                 fontWeight: FontWeight.w700,
                                 color: textDark,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
+                        SizedBox(height: rw(14)),
                         SizedBox(
-                          height: 32,
+                          height: rw(32),
                           child: Align(
                             alignment: Alignment.centerLeft,
                             child: FittedBox(
@@ -741,8 +790,8 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                               alignment: Alignment.centerLeft,
                               child: Text(
                                 '${data!.streak} Days',
-                                style: const TextStyle(
-                                  fontSize: 24,
+                                style: TextStyle(
+                                  fontSize: rf(18),
                                   fontWeight: FontWeight.w800,
                                   color: textDark,
                                 ),
@@ -751,14 +800,14 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                           ),
                         ),
                         const Spacer(),
-                        const SizedBox(
-                          height: 32,
+                        SizedBox(
+                          height: rw(32),
                           child: Text(
                             'You have recycled consistently in consecutive days.',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: rf(11),
                               height: 1.45,
                               color: textSoft,
                               fontWeight: FontWeight.w500,
@@ -769,66 +818,71 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                     ),
                   ),
                 ),
-                const SizedBox(width: 12),
+                SizedBox(width: rw(12)),
                 Expanded(
                   child: Container(
-                    height: 160,
-                    padding: const EdgeInsets.all(18),
+                    height: rw(160),
+                    padding: EdgeInsets.all(rw(18)),
                     decoration: BoxDecoration(
                       color: Colors.white,
-                      borderRadius: BorderRadius.circular(28),
+                      borderRadius:
+                      BorderRadius.circular(rw(28)),
                       border: Border.all(color: borderColor),
                     ),
                     child: Column(
                       crossAxisAlignment:
                       CrossAxisAlignment.start,
                       children: [
-                        const Row(
+                        Row(
                           children: [
                             Icon(
                               Icons.bolt_rounded,
-                              color: Color(0xFF19C37D),
-                              size: 22,
+                              color: const Color(0xFF19C37D),
+                              size: rw(22),
                             ),
-                            SizedBox(width: 8),
+                            SizedBox(width: rw(8)),
                             Text(
-                              'Impact',
+                              'Weekly Trend',
                               style: TextStyle(
-                                fontSize: 17,
+                                fontSize: rf(16),
                                 fontWeight: FontWeight.w700,
                                 color: textDark,
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 14),
-                        SizedBox(
-                          height: 32,
-                          child: Align(
-                            alignment: Alignment.centerLeft,
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              alignment: Alignment.centerLeft,
+                        SizedBox(height: rw(14)),
+                        Row(
+                          children: [
+                            Icon(
+                              data!.weeklyImpact.icon,
+                              size: rw(20),
+                              color: data!.weeklyImpact.color,
+                            ),
+                            SizedBox(width: rw(8)),
+                            Expanded(
                               child: Text(
-                                data!.weeklyImpactLabel,
-                                style: const TextStyle(
-                                  fontSize: 24,
+                                data!.weeklyImpact.text,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: rf(18),
                                   fontWeight: FontWeight.w800,
-                                  color: textDark,
+                                  color: data!.weeklyImpact.color,
                                 ),
                               ),
                             ),
-                          ),
+                          ],
                         ),
                         const Spacer(),
-                        const SizedBox(
-                          height: 32,
+                        SizedBox(
+                          height: rw(32),
                           child: Text(
                             'Compared to the previous week.',
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: rf(11),
                               height: 1.45,
                               color: textSoft,
                               fontWeight: FontWeight.w500,
@@ -841,12 +895,12 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 ),
               ],
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(18)),
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.all(rw(18)),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(rw(28)),
                 border: Border.all(color: borderColor),
               ),
               child: Column(
@@ -867,44 +921,67 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                       _SmallPillLabel(label: 'Top Materials'),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  const Text(
-                    'See which material types contribute most to your impact.',
+                  SizedBox(height: rw(8)),
+                  Text(
+                    'Tap a material to view its item count in the chart.',
                     style: TextStyle(
-                      fontSize: 12,
+                      fontSize: rf(11.5),
                       color: textSoft,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  SizedBox(height: rw(18)),
                   Row(
                     children: [
                       Expanded(
                         flex: 4,
                         child: SizedBox(
-                          height: 180,
+                          height: rw(180),
                           child: _DonutChart(
                             data: data!.categoryData,
-                            centerTitle: '${data!.totalItems}',
-                            centerSubtitle: 'items',
+                            centerTitle: selectedCategory != null
+                                ? selectedCategory.label
+                                : '${data!.totalItems}',
+                            centerSubtitle:
+                            selectedCategory != null
+                                ? '${selectedCategory.count} items'
+                                : 'items',
+                            selectedIndex:
+                            selectedCategoryIndex,
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
+                      SizedBox(width: rw(12)),
                       Expanded(
                         flex: 5,
                         child: Column(
-                          children: data!.categoryData
-                              .map(
-                                (item) => Padding(
-                              padding: const EdgeInsets.only(
-                                bottom: 10,
-                              ),
-                              child:
-                              _CategoryLegendTile(data: item),
-                            ),
-                          )
-                              .toList(),
+                          children: List.generate(
+                            data!.categoryData.length,
+                                (index) {
+                              final item =
+                              data!.categoryData[index];
+                              return Padding(
+                                padding: EdgeInsets.only(
+                                  bottom: rw(10),
+                                ),
+                                child: _CategoryLegendTile(
+                                  data: item,
+                                  isSelected:
+                                  selectedCategoryIndex ==
+                                      index,
+                                  onTap: () {
+                                    setState(() {
+                                      selectedCategoryIndex =
+                                      selectedCategoryIndex ==
+                                          index
+                                          ? null
+                                          : index;
+                                    });
+                                  },
+                                ),
+                              );
+                            },
+                          ),
                         ),
                       ),
                     ],
@@ -912,12 +989,12 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(18)),
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.all(rw(18)),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(rw(28)),
                 border: Border.all(color: borderColor),
               ),
               child: Column(
@@ -927,7 +1004,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                     children: [
                       Expanded(
                         child: Text(
-                          'Monthly Recycling Weight',
+                          'Monthly CO2 Reduction',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w700,
@@ -938,22 +1015,23 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                       _SmallPillLabel(label: 'Last 7 Months'),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: rw(8)),
                   Text(
-                    '${data!.monthlyLabels[selectedMonthIndex ?? _highestIndex(data!.monthlyKg)]} total recycled weight',
-                    style: const TextStyle(
-                      fontSize: 12,
+                    '${data!.monthlyLabels[selectedMonthIndex ?? _highestIndex(data!.monthlyCo2Trend)]} total CO2 reduced',
+                    style: TextStyle(
+                      fontSize: rf(11.5),
                       color: textSoft,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  SizedBox(height: rw(18)),
                   SizedBox(
-                    height: 228,
+                    height: rw(228),
                     child: _BarChart(
-                      values: data!.monthlyKg,
+                      values: data!.monthlyCo2Trend,
                       labels: data!.monthlyLabels,
-                      highlightIndex: selectedMonthIndex ?? _highestIndex(data!.monthlyKg),
+                      highlightIndex: selectedMonthIndex ??
+                          _highestIndex(data!.monthlyCo2Trend),
                       onBarTap: (index) {
                         setState(() {
                           selectedMonthIndex = index;
@@ -964,12 +1042,12 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(18)),
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.all(rw(18)),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(rw(28)),
                 border: Border.all(color: borderColor),
               ),
               child: Column(
@@ -990,22 +1068,23 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                       _SmallPillLabel(label: 'Last 7 Days'),
                     ],
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: rw(8)),
                   Text(
                     '${data!.weeklyLabels[selectedWeeklyIndex ?? _highestIndex(data!.weeklyTrend)]} impact overview',
-                    style: const TextStyle(
-                      fontSize: 12,
+                    style: TextStyle(
+                      fontSize: rf(11.5),
                       color: textSoft,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
-                  const SizedBox(height: 18),
+                  SizedBox(height: rw(18)),
                   SizedBox(
-                    height: 220,
+                    height: rw(220),
                     child: _LineChart(
                       values: data!.weeklyTrend,
                       labels: data!.weeklyLabels,
-                      highlightIndex: selectedWeeklyIndex ?? _highestIndex(data!.weeklyTrend),
+                      highlightIndex: selectedWeeklyIndex ??
+                          _highestIndex(data!.weeklyTrend),
                       onPointChanged: (index) {
                         setState(() {
                           selectedWeeklyIndex = index;
@@ -1016,32 +1095,32 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                 ],
               ),
             ),
-            const SizedBox(height: 18),
+            SizedBox(height: rw(18)),
             Container(
-              padding: const EdgeInsets.all(18),
+              padding: EdgeInsets.all(rw(18)),
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(28),
+                borderRadius: BorderRadius.circular(rw(28)),
                 border: Border.all(color: borderColor),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                  Text(
                     'Smart Insights',
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: rf(17),
                       fontWeight: FontWeight.w700,
                       color: textDark,
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  SizedBox(height: rw(14)),
                   _InsightTile(
                     icon: Icons.trending_up_rounded,
                     title: data!.monthlyInsightTitle,
                     subtitle: data!.monthlyGrowthInsight,
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: rw(12)),
                   _InsightTile(
                     icon: Icons.category_rounded,
                     title:
@@ -1049,10 +1128,10 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                     subtitle:
                     'This category contributes the most to your completed recycling activity.',
                   ),
-                  const SizedBox(height: 12),
+                  SizedBox(height: rw(12)),
                   _InsightTile(
                     icon: Icons.eco_rounded,
-                    title: 'Impact is growing',
+                    title: 'Overall CO2 impact',
                     subtitle:
                     'You have prevented a total of ${data!.totalCo2.toStringAsFixed(2)} kg of CO2 emissions through your recycling.',
                   ),
@@ -1079,10 +1158,10 @@ class _DetailsData {
   final int streak;
   final String monthlyInsightTitle;
   final String monthlyGrowthInsight;
-  final String weeklyImpactLabel;
+  final _ImpactResult weeklyImpact;
   final List<double> weeklyTrend;
   final List<String> weeklyLabels;
-  final List<double> monthlyKg;
+  final List<double> monthlyCo2Trend;
   final List<String> monthlyLabels;
   final List<_CategoryData> categoryData;
 
@@ -1099,12 +1178,24 @@ class _DetailsData {
     required this.streak,
     required this.monthlyInsightTitle,
     required this.monthlyGrowthInsight,
-    required this.weeklyImpactLabel,
+    required this.weeklyImpact,
     required this.weeklyTrend,
     required this.weeklyLabels,
-    required this.monthlyKg,
+    required this.monthlyCo2Trend,
     required this.monthlyLabels,
     required this.categoryData,
+  });
+}
+
+class _ImpactResult {
+  final String text;
+  final Color color;
+  final IconData icon;
+
+  const _ImpactResult({
+    required this.text,
+    required this.color,
+    required this.icon,
   });
 }
 
@@ -1157,8 +1248,13 @@ class _HeroStat extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return SizedBox(
-      height: 86,
+      height: rw(86),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1166,15 +1262,15 @@ class _HeroStat extends StatelessWidget {
             title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 11,
-              color: Color(0xFF7B8B84),
+            style: TextStyle(
+              fontSize: rf(10.5),
+              color: const Color(0xFF7B8B84),
               fontWeight: FontWeight.w600,
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: rw(6)),
           SizedBox(
-            height: 30,
+            height: rw(30),
             child: Align(
               alignment: Alignment.centerLeft,
               child: FittedBox(
@@ -1182,10 +1278,10 @@ class _HeroStat extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   value,
-                  style: const TextStyle(
-                    fontSize: 18,
+                  style: TextStyle(
+                    fontSize: rf(17),
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F2A24),
+                    color: const Color(0xFF1F2A24),
                   ),
                 ),
               ),
@@ -1196,10 +1292,10 @@ class _HeroStat extends StatelessWidget {
             subtitle,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(
-              fontSize: 10,
+            style: TextStyle(
+              fontSize: rf(10),
               height: 1.25,
-              color: Color(0xFF7B8B84),
+              color: const Color(0xFF7B8B84),
               fontWeight: FontWeight.w500,
             ),
           ),
@@ -1224,46 +1320,51 @@ class _SummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
-      height: 182,
-      padding: const EdgeInsets.all(14),
+      height: rw(182),
+      padding: EdgeInsets.all(rw(14)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(24),
+        borderRadius: BorderRadius.circular(rw(24)),
         border: Border.all(color: const Color(0xFFE7EFEA)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 40,
-            height: 40,
+            width: rw(40),
+            height: rw(40),
             decoration: BoxDecoration(
               color: const Color(0xFFEAF8F0),
-              borderRadius: BorderRadius.circular(13),
+              borderRadius: BorderRadius.circular(rw(13)),
             ),
             child: Icon(
               icon,
-              size: 20,
+              size: rw(20),
               color: const Color(0xFF19C37D),
             ),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: rw(12)),
           SizedBox(
-            height: 32,
+            height: rw(32),
             child: Text(
               title,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
+              style: TextStyle(
+                fontSize: rf(11.5),
                 height: 1.25,
                 fontWeight: FontWeight.w600,
-                color: Color(0xFF7B8B84),
+                color: const Color(0xFF7B8B84),
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: rw(8)),
           Expanded(
             child: Align(
               alignment: Alignment.centerLeft,
@@ -1273,27 +1374,27 @@ class _SummaryCard extends StatelessWidget {
                 child: Text(
                   value,
                   maxLines: 1,
-                  style: const TextStyle(
-                    fontSize: 24,
+                  style: TextStyle(
+                    fontSize: rf(20),
                     fontWeight: FontWeight.w800,
-                    color: Color(0xFF1F2A24),
+                    color: const Color(0xFF1F2A24),
                   ),
                 ),
               ),
             ),
           ),
-          const SizedBox(height: 6),
+          SizedBox(height: rw(6)),
           SizedBox(
-            height: 28,
+            height: rw(28),
             child: Text(
               subtitle,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11,
+              style: TextStyle(
+                fontSize: rf(10.5),
                 height: 1.25,
                 fontWeight: FontWeight.w500,
-                color: Color(0xFF7B8B84),
+                color: const Color(0xFF7B8B84),
               ),
             ),
           ),
@@ -1310,18 +1411,23 @@ class _SmallPillLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: EdgeInsets.symmetric(horizontal: rw(10), vertical: rw(7)),
       decoration: BoxDecoration(
         color: const Color(0xFFEAF8F0),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(rw(20)),
       ),
       child: Text(
         label,
-        style: const TextStyle(
-          fontSize: 11,
+        style: TextStyle(
+          fontSize: rf(10.5),
           fontWeight: FontWeight.w700,
-          color: Color(0xFF19C37D),
+          color: const Color(0xFF19C37D),
         ),
       ),
     );
@@ -1331,12 +1437,14 @@ class _SmallPillLabel extends StatelessWidget {
 class _CategoryData {
   final String label;
   final double value;
+  final int count;
   final Color color;
   final IconData icon;
 
   const _CategoryData({
     required this.label,
     required this.value,
+    required this.count,
     required this.color,
     required this.icon,
   });
@@ -1344,56 +1452,80 @@ class _CategoryData {
 
 class _CategoryLegendTile extends StatelessWidget {
   final _CategoryData data;
+  final bool isSelected;
+  final VoidCallback onTap;
 
-  const _CategoryLegendTile({required this.data});
+  const _CategoryLegendTile({
+    required this.data,
+    required this.isSelected,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-      decoration: BoxDecoration(
-        color: const Color(0xFFF9FCFA),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: const Color(0xFFE7EFEA)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 34,
-            height: 34,
-            decoration: BoxDecoration(
-              color: data.color.withOpacity(0.15),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(
-              data.icon,
-              color: data.color,
-              size: 18,
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(rw(18)),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          padding: EdgeInsets.symmetric(horizontal: rw(12), vertical: rw(11)),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? data.color.withOpacity(0.08)
+                : const Color(0xFFF9FCFA),
+            borderRadius: BorderRadius.circular(rw(18)),
+            border: Border.all(
+              color: isSelected ? data.color : const Color(0xFFE7EFEA),
+              width: isSelected ? 1.4 : 1,
             ),
           ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              data.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: Color(0xFF1F2A24),
+          child: Row(
+            children: [
+              Container(
+                width: rw(34),
+                height: rw(34),
+                decoration: BoxDecoration(
+                  color: data.color.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(rw(12)),
+                ),
+                child: Icon(
+                  data.icon,
+                  color: data.color,
+                  size: rw(18),
+                ),
               ),
-            ),
+              SizedBox(width: rw(10)),
+              Expanded(
+                child: Text(
+                  data.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: rf(11.5),
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF1F2A24),
+                  ),
+                ),
+              ),
+              SizedBox(width: rw(8)),
+              Text(
+                '${data.value.toStringAsFixed(0)}%',
+                style: TextStyle(
+                  fontSize: rf(11.5),
+                  fontWeight: FontWeight.w700,
+                  color: data.color,
+                ),
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Text(
-            '${data.value.toStringAsFixed(0)}%',
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w700,
-              color: data.color,
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -1403,42 +1535,57 @@ class _DonutChart extends StatelessWidget {
   final List<_CategoryData> data;
   final String centerTitle;
   final String centerSubtitle;
+  final int? selectedIndex;
 
   const _DonutChart({
     required this.data,
     required this.centerTitle,
     required this.centerSubtitle,
+    this.selectedIndex,
   });
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return CustomPaint(
-      painter: _DonutChartPainter(data: data),
+      painter: _DonutChartPainter(
+        data: data,
+        selectedIndex: selectedIndex,
+      ),
       child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                centerTitle,
-                style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: Color(0xFF1F2A24),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: rw(18)),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  centerTitle,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: rf(18),
+                    fontWeight: FontWeight.w800,
+                    color: const Color(0xFF1F2A24),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              centerSubtitle,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w600,
-                color: Color(0xFF7B8B84),
+              SizedBox(height: rw(2)),
+              Text(
+                centerSubtitle,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: rf(10.5),
+                  fontWeight: FontWeight.w600,
+                  color: const Color(0xFF7B8B84),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1447,8 +1594,12 @@ class _DonutChart extends StatelessWidget {
 
 class _DonutChartPainter extends CustomPainter {
   final List<_CategoryData> data;
+  final int? selectedIndex;
 
-  _DonutChartPainter({required this.data});
+  _DonutChartPainter({
+    required this.data,
+    required this.selectedIndex,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1469,15 +1620,18 @@ class _DonutChartPainter extends CustomPainter {
 
     double startAngle = -math.pi / 2;
 
-    for (final item in data) {
+    for (int i = 0; i < data.length; i++) {
+      final item = data[i];
       final sweepAngle = (item.value / total) * (math.pi * 2);
 
       if (sweepAngle <= 0 || sweepAngle.isNaN || sweepAngle.isInfinite) {
         continue;
       }
 
+      final bool isSelected = selectedIndex == null || selectedIndex == i;
+
       final paint = Paint()
-        ..color = item.color
+        ..color = isSelected ? item.color : item.color.withOpacity(0.24)
         ..style = PaintingStyle.stroke
         ..strokeWidth = strokeWidth
         ..strokeCap = StrokeCap.round;
@@ -1511,29 +1665,34 @@ class _InsightTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: EdgeInsets.all(rw(14)),
       decoration: BoxDecoration(
         color: const Color(0xFFF9FCFA),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(rw(20)),
         border: Border.all(color: const Color(0xFFE7EFEA)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 42,
-            height: 42,
+            width: rw(42),
+            height: rw(42),
             decoration: BoxDecoration(
               color: const Color(0xFFEAF8F0),
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(rw(14)),
             ),
             child: Icon(
               icon,
               color: const Color(0xFF19C37D),
             ),
           ),
-          const SizedBox(width: 12),
+          SizedBox(width: rw(12)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -1542,20 +1701,20 @@ class _InsightTile extends StatelessWidget {
                   title,
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 13,
+                  style: TextStyle(
+                    fontSize: rf(12.5),
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF1F2A24),
+                    color: const Color(0xFF1F2A24),
                   ),
                 ),
-                const SizedBox(height: 5),
+                SizedBox(height: rw(5)),
                 Text(
                   subtitle,
-                  style: const TextStyle(
-                    fontSize: 12,
+                  style: TextStyle(
+                    fontSize: rf(11.5),
                     height: 1.45,
                     fontWeight: FontWeight.w500,
-                    color: Color(0xFF7B8B84),
+                    color: const Color(0xFF7B8B84),
                   ),
                 ),
               ],
@@ -1605,7 +1764,6 @@ class _BarChart extends StatelessWidget {
             final double barHeight =
                 (availableBarArea - minBarHeight) * factor + minBarHeight;
 
-            //HERE
             return Expanded(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
