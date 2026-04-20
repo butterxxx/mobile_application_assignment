@@ -649,8 +649,8 @@ class _ProfilePageState extends State<ProfilePage> {
       clipBehavior: Clip.none,
       children: [
         Container(
-          width: 88,
-          height: 88,
+          width: 82,
+          height: 82,
           padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             shape: BoxShape.circle,
@@ -658,16 +658,16 @@ class _ProfilePageState extends State<ProfilePage> {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Color(0xFF0B5D46),
-                Color(0xFF0F7A5A),
-                Color(0xFF1F9D74),
+                Color(0xFF083D34),
+                Color(0xFF0F5B4C),
+                Color(0xFF1C7A63),
               ],
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF0B5D46).withOpacity(0.22),
-                blurRadius: 12,
-                offset: const Offset(0, 6),
+                color: const Color(0xFF083D34).withOpacity(0.24),
+                blurRadius: 10,
+                offset: const Offset(0, 5),
               ),
             ],
           ),
@@ -685,7 +685,7 @@ class _ProfilePageState extends State<ProfilePage> {
             child: profileImageUrl.isEmpty
                 ? const Icon(
               Icons.person,
-              size: 38,
+              size: 36,
               color: Color(0xFFD1FAE5),
             )
                 : null,
@@ -697,26 +697,12 @@ class _ProfilePageState extends State<ProfilePage> {
           child: GestureDetector(
             onTap: isLoading ? null : uploadProfileImage,
             child: Container(
-              width: 30,
-              height: 30,
+              width: 28,
+              height: 28,
               decoration: BoxDecoration(
+                color: const Color(0xFF16A34A),
                 shape: BoxShape.circle,
-                gradient: const LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    Color(0xFF0F7A5A),
-                    Color(0xFF16916B),
-                  ],
-                ),
                 border: Border.all(color: Colors.white, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(0xFF0F7A5A).withOpacity(0.25),
-                    blurRadius: 8,
-                    offset: const Offset(0, 3),
-                  ),
-                ],
               ),
               child: isLoading
                   ? const Padding(
@@ -729,7 +715,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   : const Icon(
                 Icons.camera_alt,
                 color: Colors.white,
-                size: 15,
+                size: 14,
               ),
             ),
           ),

@@ -77,11 +77,28 @@ class _LoginPageState extends State<LoginPage>
 
         if (!mounted) return;
 
+        final String status =
+        (profile?['status'] ?? 'active').toString().trim().toLowerCase();
+
+        if (status != 'active') {
+          await supabase.auth.signOut();
+
+          if (!mounted) return;
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Your account is inactive. Please contact support.'),
+            ),
+          );
+          return;
+        }
+
         final String role =
         (profile?['role'] ?? 'user').toString().trim().toLowerCase();
 
         final String fullName = (profile?['full_name'] ?? 'User').toString();
-        final String userEmail = (profile?['email'] ?? user.email ?? '').toString();
+        final String userEmail =
+        (profile?['email'] ?? user.email ?? '').toString();
 
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
