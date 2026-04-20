@@ -77,11 +77,18 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
 
   Future<void> _openNearbyRecycleMap() async {
     try {
+      final selectedCategories = selectedItems
+          .map((e) => e.category.toLowerCase().trim())
+          .toSet()
+          .toList();
+
       final result = await Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => const NearbyRecycleMapPage(
+          builder: (_) => NearbyRecycleMapPage(
             selectionMode: true,
+            initialSelectedCategories: selectedCategories,
+            autoRecommendNearest: true,
           ),
         ),
       );
@@ -90,8 +97,9 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
 
       if (result is Map<String, dynamic>) {
         setState(() {
-          _locationName = (result['name'] ?? result['point_name'] ?? 'Selected Location')
-              .toString();
+          _locationName =
+              (result['name'] ?? result['point_name'] ?? 'Selected Location')
+                  .toString();
 
           _locationAddress =
               (result['address'] ?? result['full_address'] ?? '').toString();
@@ -99,7 +107,8 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
           final latRaw = result['latitude'] ?? result['lat'];
           final lngRaw = result['longitude'] ?? result['lng'];
 
-          _latitude = latRaw is num ? latRaw.toDouble() : double.tryParse('$latRaw');
+          _latitude =
+          latRaw is num ? latRaw.toDouble() : double.tryParse('$latRaw');
           _longitude =
           lngRaw is num ? lngRaw.toDouble() : double.tryParse('$lngRaw');
         });
