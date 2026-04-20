@@ -3,6 +3,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
 import '../utils/app_colors.dart';
 
+import 'pickuptrackingpage.dart';
+import 'location_picker_page.dart';
+
 class PickupDetailsPage extends StatefulWidget {
   final int pickupId;
 
@@ -116,9 +119,20 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     return status == 'scheduled';
   }
 
+  bool get canTrack {
+    final status = (pickup?['status'] ?? '').toString().trim().toLowerCase();
+    return status == 'scheduled' ||
+        status == 'assigned' ||
+        status == 'on the way' ||
+        status == 'arrived';
+  }
+
   Future<void> updatePickupSchedule({
     required DateTime newDate,
     required String newTimeSlot,
+    required String newAddress,
+    double? newLatitude,
+    double? newLongitude,
   }) async {
     try {
       setState(() {
@@ -128,6 +142,9 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
       await supabase.from('pickup').update({
         'pickup_date': DateFormat('yyyy-MM-dd').format(newDate),
         'time_slot': newTimeSlot,
+        'address': newAddress.trim(),
+        'latitude': newLatitude,
+        'longitude': newLongitude,
       }).eq('id', widget.pickupId);
 
       await fetchPickupDetails();
@@ -247,6 +264,14 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     String tempTimeSlot =
     (pickup?['time_slot'] ?? '09:00 - 11:00').toString();
 
+    String tempAddress = (pickup?['address'] ?? '').toString();
+    double? tempLatitude = pickup?['latitude'] != null
+        ? (pickup!['latitude'] as num).toDouble()
+        : null;
+    double? tempLongitude = pickup?['longitude'] != null
+        ? (pickup!['longitude'] as num).toDouble()
+        : null;
+
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) {
@@ -260,68 +285,123 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
                 'Reschedule Pickup',
                 style: TextStyle(fontWeight: FontWeight.w800),
               ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: tempDate,
-                        firstDate: DateTime.now(),
-                        lastDate: DateTime.now().add(const Duration(days: 90)),
-                      );
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    InkWell(
+                      onTap: () async {
+                        final result = await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => const LocationPickerPage(),
+                          ),
+                        );
 
-                      if (picked != null) {
-                        setModalState(() {
-                          tempDate = picked;
-                        });
-                      }
-                    },
-                    child: Container(
+                        if (result != null && result is Map<String, dynamic>) {
+                          setModalState(() {
+                            tempAddress = (result['address'] ?? '').toString();
+                            tempLatitude = (result['latitude'] as num?)?.toDouble();
+                            tempLongitude = (result['longitude'] as num?)?.toDouble();
+                          });
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Padding(
+                              padding: EdgeInsets.only(top: 2),
+                              child: Icon(Icons.location_on_outlined, size: 18),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                tempAddress.isEmpty
+                                    ? 'Choose pickup address'
+                                    : tempAddress,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: tempAddress.isEmpty
+                                      ? const Color(0xFF94A3B8)
+                                      : Colors.black87,
+                                  fontWeight: FontWeight.w500,
+                                  height: 1.35,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: tempDate,
+                          firstDate: DateTime.now(),
+                          lastDate: DateTime.now().add(const Duration(days: 90)),
+                        );
+
+                        if (picked != null) {
+                          setModalState(() {
+                            tempDate = picked;
+                          });
+                        }
+                      },
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF8FAFC),
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_today_outlined, size: 18),
+                            const SizedBox(width: 10),
+                            Text(DateFormat('MMM d, yyyy').format(tempDate)),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
                       width: double.infinity,
-                      padding: const EdgeInsets.all(14),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
                       decoration: BoxDecoration(
                         color: const Color(0xFFF8FAFC),
                         borderRadius: BorderRadius.circular(16),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.calendar_today_outlined, size: 18),
-                          const SizedBox(width: 10),
-                          Text(DateFormat('MMM d, yyyy').format(tempDate)),
-                        ],
+                      child: DropdownButtonHideUnderline(
+                        child: DropdownButton<String>(
+                          value: tempTimeSlot,
+                          isExpanded: true,
+                          items: timeSlots.map((slot) {
+                            return DropdownMenuItem(
+                              value: slot,
+                              child: Text(slot),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            if (value == null) return;
+                            setModalState(() {
+                              tempTimeSlot = value;
+                            });
+                          },
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 14),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(16),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: tempTimeSlot,
-                        isExpanded: true,
-                        items: timeSlots.map((slot) {
-                          return DropdownMenuItem(
-                            value: slot,
-                            child: Text(slot),
-                          );
-                        }).toList(),
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setModalState(() {
-                            tempTimeSlot = value;
-                          });
-                        },
-                      ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
               actions: [
                 TextButton(
@@ -333,7 +413,17 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
                     backgroundColor: AppColors.primaryGreen,
                     foregroundColor: Colors.white,
                   ),
-                  onPressed: () => Navigator.pop(context, true),
+                  onPressed: () {
+                    if (tempAddress.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Please choose pickup address'),
+                        ),
+                      );
+                      return;
+                    }
+                    Navigator.pop(context, true);
+                  },
                   child: const Text('Save'),
                 ),
               ],
@@ -347,10 +437,12 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
       await updatePickupSchedule(
         newDate: tempDate,
         newTimeSlot: tempTimeSlot,
+        newAddress: tempAddress.trim(),
+        newLatitude: tempLatitude,
+        newLongitude: tempLongitude,
       );
     }
   }
-
   IconData getItemIcon(String category) {
     final lower = category.toLowerCase();
 
@@ -676,7 +768,20 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
                         foregroundColor: Colors.black87,
                         elevation: 0,
                       ),
-                      onPressed: () {},
+                      onPressed: canTrack
+                          ? () async {
+                        await Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => PickupTrackingPage(
+                              pickupId: widget.pickupId,
+                            ),
+                          ),
+                        );
+
+                        await fetchPickupDetails();
+                      }
+                          : null,
                       child: const Text('Track'),
                     ),
                   ],

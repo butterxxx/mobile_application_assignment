@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -106,23 +107,27 @@ class _ProfilePageState extends State<ProfilePage> {
 
       final XFile? pickedFile = await imagePicker.pickImage(
         source: ImageSource.gallery,
-        imageQuality: 75,
+        imageQuality: 85,
       );
 
       if (pickedFile == null) return;
+
+      final File? croppedImage = await cropProfileImage(pickedFile.path);
+      if (croppedImage == null) return;
 
       setState(() {
         isLoading = true;
       });
 
-      final file = File(pickedFile.path);
-      final fileExt = pickedFile.path.split('.').last;
-      final filePath = '${user.id}/profile.$fileExt';
+      final filePath = '${user.id}/profile.jpg';
 
       await supabase.storage.from('profile-images').upload(
         filePath,
-        file,
-        fileOptions: const FileOptions(upsert: true),
+        croppedImage,
+        fileOptions: const FileOptions(
+          upsert: true,
+          contentType: 'image/jpeg',
+        ),
       );
 
       final imageUrl =
@@ -550,6 +555,46 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
           (route) => false,
     );
+  }
+
+  Future<File?> cropProfileImage(String imagePath) async {
+    try {
+      final CroppedFile? croppedFile = await ImageCropper().cropImage(
+        sourcePath: imagePath,
+        compressFormat: ImageCompressFormat.jpg,
+        compressQuality: 85,
+        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop Profile Photo',
+            toolbarColor: AppColors.primaryGreen,
+            toolbarWidgetColor: Colors.white,
+            backgroundColor: Colors.white,
+            activeControlsWidgetColor: AppColors.primaryGreen,
+            initAspectRatio: CropAspectRatioPreset.square,
+            lockAspectRatio: true,
+            hideBottomControls: false,
+            cropStyle: CropStyle.circle,
+          ),
+          IOSUiSettings(
+            title: 'Crop Profile Photo',
+            aspectRatioLockEnabled: true,
+            resetAspectRatioEnabled: false,
+            cropStyle: CropStyle.circle,
+          ),
+        ],
+      );
+
+      if (croppedFile == null) return null;
+      return File(croppedFile.path);
+    } catch (e) {
+      if (!mounted) return null;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Crop failed: $e')),
+      );
+      return null;
+    }
   }
 
   Widget _buildInputField({
