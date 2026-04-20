@@ -6,6 +6,7 @@ import 'signuppage.dart';
 import 'homepage.dart';
 import 'collectorhomepage.dart';
 import 'admin_recyclepointspage.dart';
+import 'forgot_password_page.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -261,7 +262,14 @@ class _LoginPageState extends State<LoginPage>
             children: [
               _buildLabel("PASSWORD"),
               GestureDetector(
-                onTap: () {},
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ForgotPasswordPage(),
+                    ),
+                  );
+                },
                 child: const Text(
                   "Forgot Password?",
                   style: TextStyle(

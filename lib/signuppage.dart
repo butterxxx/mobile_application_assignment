@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../utils/app_colors.dart';
 import '../widgets/custom_text_field.dart';
@@ -18,6 +19,7 @@ class _SignUpPageState extends State<SignUpPage> {
 
   final TextEditingController fullNameController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
+  final TextEditingController phoneController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   final TextEditingController confirmPasswordController =
   TextEditingController();
@@ -48,11 +50,23 @@ class _SignUpPageState extends State<SignUpPage> {
     });
   }
 
+  @override
+  void dispose() {
+    fullNameController.dispose();
+    emailController.dispose();
+    phoneController.dispose();
+    passwordController.dispose();
+    confirmPasswordController.dispose();
+    confirmPasswordFocusNode.dispose();
+    super.dispose();
+  }
+
   String get passwordStrength {
     final password = passwordController.text;
 
     if (password.length >= 8 &&
         RegExp(r'[A-Z]').hasMatch(password) &&
+        RegExp(r'[a-z]').hasMatch(password) &&
         RegExp(r'[0-9]').hasMatch(password)) {
       return "STRONG";
     } else if (password.length >= 6) {
@@ -64,29 +78,96 @@ class _SignUpPageState extends State<SignUpPage> {
   double get strengthValue {
     final password = passwordController.text;
 
-    if (password.isEmpty) return 0.2;
+    if (password.isEmpty) return 0.18;
     if (password.length >= 8 &&
         RegExp(r'[A-Z]').hasMatch(password) &&
+        RegExp(r'[a-z]').hasMatch(password) &&
         RegExp(r'[0-9]').hasMatch(password)) {
       return 1.0;
     } else if (password.length >= 6) {
-      return 0.65;
+      return 0.62;
     }
-    return 0.35;
+    return 0.32;
+  }
+
+  String _normalizePhone(String input) {
+    return input.replaceAll(RegExp(r'[^0-9]'), '');
+  }
+
+  String? _validatePhone(String input) {
+    final phone = _normalizePhone(input);
+
+    if (phone.isEmpty) {
+      return 'Please enter your phone number';
+    }
+
+    if (!phone.startsWith('01')) {
+      return 'Phone number must start with 01';
+    }
+
+    if (phone.startsWith('011')) {
+      if (phone.length != 11) {
+        return '011 numbers must be exactly 11 digits';
+      }
+    } else {
+      if (phone.length != 10) {
+        return 'Malaysia mobile number must be exactly 10 digits';
+      }
+    }
+
+    if (!RegExp(r'^[0-9]+$').hasMatch(phone)) {
+      return 'Phone number must contain digits only';
+    }
+
+    return null;
+  }
+
+  Future<bool> _isPhoneAlreadyUsed(String phone) async {
+    final response = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('phone', phone)
+        .limit(1);
+
+    return response.isNotEmpty;
   }
 
   Future<void> signUpUser() async {
     final fullName = fullNameController.text.trim();
     final email = emailController.text.trim();
+    final phone = _normalizePhone(phoneController.text);
     final password = passwordController.text.trim();
     final confirmPassword = confirmPasswordController.text.trim();
 
     if (fullName.isEmpty ||
         email.isEmpty ||
+        phone.isEmpty ||
         password.isEmpty ||
         confirmPassword.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please fill in all fields')),
+      );
+      return;
+    }
+
+    final phoneError = _validatePhone(phone);
+    if (phoneError != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(phoneError)),
+      );
+      return;
+    }
+
+    if (password.length < 8 ||
+        !RegExp(r'[A-Z]').hasMatch(password) ||
+        !RegExp(r'[a-z]').hasMatch(password) ||
+        !RegExp(r'[0-9]').hasMatch(password)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Password must be at least 8 characters and include uppercase, lowercase, and number',
+          ),
+        ),
       );
       return;
     }
@@ -114,6 +195,17 @@ class _SignUpPageState extends State<SignUpPage> {
         isLoading = true;
       });
 
+      final phoneExists = await _isPhoneAlreadyUsed(phone);
+      if (phoneExists) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('This phone number is already registered'),
+          ),
+        );
+        return;
+      }
+
       final AuthResponse response = await supabase.auth.signUp(
         email: email,
         password: password,
@@ -126,10 +218,12 @@ class _SignUpPageState extends State<SignUpPage> {
           'id': user.id,
           'full_name': fullName,
           'email': email,
-          'phone': '',
+          'phone': phone,
           'address': '',
           'co2reduction': 0,
           'profile_image_url': '',
+          'role': 'user',
+          'status': 'active',
         });
 
         if (!mounted) return;
@@ -140,6 +234,7 @@ class _SignUpPageState extends State<SignUpPage> {
 
         fullNameController.clear();
         emailController.clear();
+        phoneController.clear();
         passwordController.clear();
         confirmPasswordController.clear();
 
@@ -163,26 +258,70 @@ class _SignUpPageState extends State<SignUpPage> {
     }
   }
 
-  @override
-  void dispose() {
-    fullNameController.dispose();
-    emailController.dispose();
-    passwordController.dispose();
-    confirmPasswordController.dispose();
-    confirmPasswordFocusNode.dispose();
-    super.dispose();
-  }
-
   Widget sectionLabel(String text) {
     return Align(
       alignment: Alignment.centerLeft,
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 14,
+          fontSize: 12.5,
           fontWeight: FontWeight.w700,
-          color: Color(0xFF495566),
+          color: Color(0xFF5B6776),
         ),
+      ),
+    );
+  }
+
+  Widget _buildPhoneField() {
+    return TextField(
+      controller: phoneController,
+      keyboardType: TextInputType.phone,
+      textInputAction: TextInputAction.next,
+      cursorColor: AppColors.primaryGreen,
+      enableInteractiveSelection: true,
+      inputFormatters: [
+        FilteringTextInputFormatter.digitsOnly,
+        LengthLimitingTextInputFormatter(11),
+      ],
+      decoration: InputDecoration(
+        hintText: '01212341234',
+        hintStyle: const TextStyle(
+          color: Color(0xFFB0BAC7),
+          fontSize: 14,
+          fontWeight: FontWeight.w500,
+        ),
+        prefixIcon: const Icon(
+          Icons.phone_outlined,
+          color: Color(0xFFA8B3C2),
+          size: 20,
+        ),
+        filled: true,
+        fillColor: const Color(0xFFF9FBFA),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: 14,
+        ),
+        counterText: '',
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xFFE7EDF3)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(color: Color(0xFFE7EDF3)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(18),
+          borderSide: const BorderSide(
+            color: AppColors.primaryGreen,
+            width: 1.3,
+          ),
+        ),
+      ),
+      style: const TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        color: Color(0xFF1F2937),
       ),
     );
   }
@@ -195,6 +334,7 @@ class _SignUpPageState extends State<SignUpPage> {
     return GestureDetector(
       onTap: () => FocusScope.of(context).unfocus(),
       child: Scaffold(
+        backgroundColor: const Color(0xFFF7FAF8),
         resizeToAvoidBottomInset: true,
         body: SafeArea(
           child: LayoutBuilder(
@@ -203,29 +343,30 @@ class _SignUpPageState extends State<SignUpPage> {
                 keyboardDismissBehavior:
                 ScrollViewKeyboardDismissBehavior.onDrag,
                 padding: EdgeInsets.fromLTRB(
-                  18,
-                  14,
-                  18,
-                  keyboardInset + 32,
+                  16,
+                  12,
+                  16,
+                  keyboardInset + 24,
                 ),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - 28,
+                    minHeight: constraints.maxHeight - 24,
                   ),
                   child: IntrinsicHeight(
                     child: AnimatedPadding(
                       duration: const Duration(milliseconds: 250),
                       curve: Curves.easeOut,
-                      padding: EdgeInsets.only(bottom: keyboardInset > 0 ? 20 : 0),
+                      padding:
+                      EdgeInsets.only(bottom: keyboardInset > 0 ? 16 : 0),
                       child: Container(
-                        padding: const EdgeInsets.fromLTRB(18, 18, 18, 26),
+                        padding: const EdgeInsets.fromLTRB(16, 16, 16, 22),
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(34),
+                          borderRadius: BorderRadius.circular(28),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.04),
-                              blurRadius: 20,
+                              color: Colors.black.withOpacity(0.035),
+                              blurRadius: 18,
                               offset: const Offset(0, 8),
                             ),
                           ],
@@ -236,36 +377,36 @@ class _SignUpPageState extends State<SignUpPage> {
                             Row(
                               children: [
                                 InkWell(
-                                  borderRadius: BorderRadius.circular(22),
+                                  borderRadius: BorderRadius.circular(19),
                                   onTap: () => Navigator.pop(context),
                                   child: Container(
-                                    width: 42,
-                                    height: 42,
+                                    width: 38,
+                                    height: 38,
                                     decoration: BoxDecoration(
                                       color: const Color(0xFFF7F8FA),
-                                      borderRadius: BorderRadius.circular(21),
+                                      borderRadius: BorderRadius.circular(19),
                                     ),
                                     child: const Icon(
                                       Icons.arrow_back_ios_new,
-                                      size: 18,
+                                      size: 16,
                                     ),
                                   ),
                                 ),
-                                const SizedBox(width: 12),
+                                const SizedBox(width: 10),
                                 const Text(
                                   "Create Account",
                                   style: TextStyle(
-                                    fontSize: 22,
+                                    fontSize: 20,
                                     fontWeight: FontWeight.w800,
                                     color: Color(0xFF1E293B),
                                   ),
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 28),
+                            const SizedBox(height: 22),
 
                             sectionLabel("Full Name"),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             CustomTextField(
                               controller: fullNameController,
                               hintText: "Cindy Fong",
@@ -273,12 +414,13 @@ class _SignUpPageState extends State<SignUpPage> {
                               prefixIcon: const Icon(
                                 Icons.person_outline,
                                 color: Color(0xFFA8B3C2),
+                                size: 20,
                               ),
                             ),
 
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 14),
                             sectionLabel("Email Address"),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             CustomTextField(
                               controller: emailController,
                               hintText: "cindy123@example.com",
@@ -287,12 +429,18 @@ class _SignUpPageState extends State<SignUpPage> {
                               prefixIcon: const Icon(
                                 Icons.mail_outline,
                                 color: Color(0xFFA8B3C2),
+                                size: 20,
                               ),
                             ),
 
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 14),
+                            sectionLabel("Phone Number"),
+                            const SizedBox(height: 8),
+                            _buildPhoneField(),
+
+                            const SizedBox(height: 14),
                             sectionLabel("Password"),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             CustomTextField(
                               controller: passwordController,
                               hintText: "••••••••",
@@ -301,6 +449,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               prefixIcon: const Icon(
                                 Icons.lock_outline,
                                 color: Color(0xFFA8B3C2),
+                                size: 20,
                               ),
                               suffixIcon: IconButton(
                                 icon: Icon(
@@ -308,6 +457,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                       ? Icons.visibility_outlined
                                       : Icons.visibility_off_outlined,
                                   color: const Color(0xFFA8B3C2),
+                                  size: 20,
                                 ),
                                 onPressed: () {
                                   setState(() {
@@ -320,14 +470,15 @@ class _SignUpPageState extends State<SignUpPage> {
                               },
                             ),
 
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment:
+                              MainAxisAlignment.spaceBetween,
                               children: [
                                 const Text(
                                   "PASSWORD STRENGTH",
                                   style: TextStyle(
-                                    fontSize: 10,
+                                    fontSize: 9.5,
                                     fontWeight: FontWeight.w800,
                                     color: Color(0xFF9AA6B2),
                                   ),
@@ -335,7 +486,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                 Text(
                                   passwordStrength,
                                   style: TextStyle(
-                                    fontSize: 11,
+                                    fontSize: 10.5,
                                     fontWeight: FontWeight.w800,
                                     color: isStrong
                                         ? AppColors.primaryGreen
@@ -344,22 +495,23 @@ class _SignUpPageState extends State<SignUpPage> {
                                 ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 6),
                             ClipRRect(
                               borderRadius: BorderRadius.circular(10),
                               child: LinearProgressIndicator(
                                 value: strengthValue,
-                                minHeight: 6,
+                                minHeight: 5,
                                 backgroundColor: const Color(0xFFE9EEF3),
-                                valueColor: const AlwaysStoppedAnimation<Color>(
+                                valueColor:
+                                const AlwaysStoppedAnimation<Color>(
                                   AppColors.primaryGreen,
                                 ),
                               ),
                             ),
 
-                            const SizedBox(height: 20),
+                            const SizedBox(height: 16),
                             sectionLabel("Confirm Password"),
-                            const SizedBox(height: 10),
+                            const SizedBox(height: 8),
                             Container(
                               key: _confirmPasswordKey,
                               child: CustomTextField(
@@ -371,6 +523,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                 prefixIcon: const Icon(
                                   Icons.lock_reset_outlined,
                                   color: Color(0xFFA8B3C2),
+                                  size: 20,
                                 ),
                                 suffixIcon: IconButton(
                                   icon: Icon(
@@ -378,6 +531,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                         ? Icons.visibility_outlined
                                         : Icons.visibility_off_outlined,
                                     color: const Color(0xFFA8B3C2),
+                                    size: 20,
                                   ),
                                   onPressed: () {
                                     setState(() {
@@ -390,13 +544,14 @@ class _SignUpPageState extends State<SignUpPage> {
                               ),
                             ),
 
-                            const SizedBox(height: 18),
+                            const SizedBox(height: 14),
                             Row(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Checkbox(
                                   value: agreeTerms,
                                   activeColor: AppColors.primaryGreen,
+                                  visualDensity: VisualDensity.compact,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(5),
                                   ),
@@ -408,13 +563,13 @@ class _SignUpPageState extends State<SignUpPage> {
                                 ),
                                 Expanded(
                                   child: Padding(
-                                    padding: const EdgeInsets.only(top: 12),
+                                    padding: const EdgeInsets.only(top: 9),
                                     child: RichText(
                                       text: const TextSpan(
                                         style: TextStyle(
                                           color: AppColors.textGrey,
-                                          fontSize: 13,
-                                          height: 1.5,
+                                          fontSize: 12,
+                                          height: 1.45,
                                         ),
                                         children: [
                                           TextSpan(text: "I agree to the "),
@@ -425,7 +580,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                               fontWeight: FontWeight.w700,
                                             ),
                                           ),
-                                          TextSpan(text: " and\n"),
+                                          TextSpan(text: " and "),
                                           TextSpan(
                                             text: "Privacy Policy",
                                             style: TextStyle(
@@ -441,25 +596,30 @@ class _SignUpPageState extends State<SignUpPage> {
                               ],
                             ),
 
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 12),
                             SizedBox(
                               width: double.infinity,
-                              height: 56,
+                              height: 50,
                               child: ElevatedButton(
                                 style: ElevatedButton.styleFrom(
                                   backgroundColor: AppColors.primaryGreen,
                                   foregroundColor: Colors.white,
-                                  elevation: 8,
+                                  elevation: 6,
                                   shadowColor:
-                                  AppColors.primaryGreen.withOpacity(0.35),
+                                  AppColors.primaryGreen.withOpacity(0.28),
                                   shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(28),
+                                    borderRadius: BorderRadius.circular(24),
                                   ),
                                 ),
                                 onPressed: isLoading ? null : signUpUser,
                                 child: isLoading
-                                    ? const CircularProgressIndicator(
-                                  color: Colors.white,
+                                    ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2.2,
+                                  ),
                                 )
                                     : const Row(
                                   mainAxisAlignment:
@@ -468,18 +628,18 @@ class _SignUpPageState extends State<SignUpPage> {
                                     Text(
                                       "Create Account",
                                       style: TextStyle(
-                                        fontSize: 18,
+                                        fontSize: 15.5,
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                    SizedBox(width: 8),
-                                    Icon(Icons.arrow_forward, size: 20),
+                                    SizedBox(width: 6),
+                                    Icon(Icons.arrow_forward, size: 18),
                                   ],
                                 ),
                               ),
                             ),
 
-                            const SizedBox(height: 22),
+                            const SizedBox(height: 18),
                             Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -487,7 +647,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                   "Already have an account? ",
                                   style: TextStyle(
                                     color: AppColors.textGrey,
-                                    fontSize: 15,
+                                    fontSize: 13.5,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -497,7 +657,7 @@ class _SignUpPageState extends State<SignUpPage> {
                                     "Log In",
                                     style: TextStyle(
                                       color: AppColors.primaryGreen,
-                                      fontSize: 15,
+                                      fontSize: 13.5,
                                       fontWeight: FontWeight.w800,
                                     ),
                                   ),
@@ -505,7 +665,7 @@ class _SignUpPageState extends State<SignUpPage> {
                               ],
                             ),
 
-                            const SizedBox(height: 80),
+                            const SizedBox(height: 40),
                           ],
                         ),
                       ),
