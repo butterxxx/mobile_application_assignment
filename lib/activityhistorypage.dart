@@ -243,55 +243,81 @@ class _ActivityHistoryPageState extends State<ActivityHistoryPage> {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
+    Alignment _getThumbAlignment() {
+      switch (selectedFilter) {
+        case 'Pickup':
+          return Alignment.center;
+        case 'Drop-off':
+          return Alignment.centerRight;
+        case 'All':
+        default:
+          return Alignment.centerLeft;
+      }
+    }
+
     return Container(
+      height: rw(52),
       padding: EdgeInsets.all(rw(5)),
       decoration: BoxDecoration(
         color: const Color(0xFFEFF3F1),
         borderRadius: BorderRadius.circular(rw(18)),
       ),
-      child: Row(
-        children: filters.map((filter) {
-          final isSelected = selectedFilter == filter;
-
-          return Expanded(
-            child: GestureDetector(
-              onTap: () {
-                setState(() {
-                  selectedFilter = filter;
-                });
-              },
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: EdgeInsets.symmetric(vertical: rw(10)),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInOut,
+            alignment: _getThumbAlignment(),
+            child: FractionallySizedBox(
+              widthFactor: 1 / 3,
+              child: Container(
+                margin: EdgeInsets.symmetric(horizontal: rw(1)),
                 decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : Colors.transparent,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(rw(14)),
-                  boxShadow: isSelected
-                      ? [
+                  boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.04),
                       blurRadius: rw(6),
                       offset: Offset(0, rw(2)),
                     ),
-                  ]
-                      : [],
-                ),
-                child: Center(
-                  child: Text(
-                    filter,
-                    style: TextStyle(
-                      fontSize: rf(12),
-                      fontWeight: FontWeight.w700,
-                      color: isSelected
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFF64748B),
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ),
-          );
-        }).toList(),
+          ),
+          Row(
+            children: filters.map((filter) {
+              final isSelected = selectedFilter == filter;
+
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(rw(14)),
+                  onTap: () {
+                    if (selectedFilter == filter) return;
+                    setState(() {
+                      selectedFilter = filter;
+                    });
+                  },
+                  child: Center(
+                    child: AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeInOut,
+                      style: TextStyle(
+                        fontSize: rf(12),
+                        fontWeight: FontWeight.w700,
+                        color: isSelected
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFF64748B),
+                      ),
+                      child: Text(filter),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }

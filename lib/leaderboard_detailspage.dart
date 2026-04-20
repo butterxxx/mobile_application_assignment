@@ -841,12 +841,16 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
                               size: rw(22),
                             ),
                             SizedBox(width: rw(8)),
-                            Text(
-                              'Weekly Trend',
-                              style: TextStyle(
-                                fontSize: rf(16),
-                                fontWeight: FontWeight.w700,
-                                color: textDark,
+                            Expanded(
+                              child: Text(
+                                'Weekly Trend',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: rf(16),
+                                  fontWeight: FontWeight.w700,
+                                  color: textDark,
+                                ),
                               ),
                             ),
                           ],

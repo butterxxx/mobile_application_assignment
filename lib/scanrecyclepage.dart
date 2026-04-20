@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
-
 import 'addtocartpage.dart';
 import 'services/recyclable_item_service.dart';
 import 'services/tflite_service.dart';
@@ -883,7 +882,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                   ],
                                                   textAlign: TextAlign.center,
                                                   style: const TextStyle(
-                                                    fontSize: 20,
+                                                    fontSize: 18,
                                                     fontWeight: FontWeight.w800,
                                                     color: AppColors.scanDarkText,
                                                   ),
@@ -946,7 +945,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                               ],
                                               textAlign: TextAlign.center,
                                               style: const TextStyle(
-                                                fontSize: 20,
+                                                fontSize: 18,
                                                 fontWeight: FontWeight.w800,
                                                 color: AppColors.scanDarkText,
                                               ),

@@ -29,12 +29,6 @@ class ValueControlCard extends StatelessWidget {
               ),
             ),
             const SizedBox(width: 4),
-            if (title.contains('WEIGHT'))
-              const Icon(
-                Icons.help_outline_rounded,
-                size: 14,
-                color: mutedText,
-              ),
           ],
         ),
         const SizedBox(height: 8),
