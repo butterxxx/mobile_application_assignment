@@ -831,17 +831,6 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
                   },
                 ),
                 const SizedBox(height: 14),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Satellite style needs another map provider key later.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Color(0xFF6B7280),
-                      height: 1.4,
-                    ),
-                  ),
-                ),
               ],
             ),
           ),
