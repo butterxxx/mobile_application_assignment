@@ -5,6 +5,7 @@ import '../widgets/custom_text_field.dart';
 import 'signuppage.dart';
 import 'homepage.dart';
 import 'collectorhomepage.dart';
+import 'admin_recyclepointspage.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -118,6 +119,13 @@ class _LoginPageState extends State<LoginPage>
                 fullName: fullName,
                 email: userEmail,
               ),
+            ),
+          );
+        } else if (role == 'admin') {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (_) => const AdminRecyclePointsPage(),
             ),
           );
         } else {
