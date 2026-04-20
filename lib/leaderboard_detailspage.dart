@@ -407,7 +407,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
               : chartCategories,
         );
         selectedMonthIndex = _highestIndex(monthlyCo2Trend);
-        selectedWeeklyIndex = _highestIndex(weeklyTrend);
+        selectedWeeklyIndex = weeklyTrend.isNotEmpty ? weeklyTrend.length - 1 : 0;
         selectedCategoryIndex = null;
         isLoading = false;
       });
