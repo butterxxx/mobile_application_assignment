@@ -66,7 +66,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     'E-Waste',
   ];
 
-  final Set<String> _selectedMaterials = {''};
+  final Set<String> _selectedMaterials = {'Plastic'};
 
   @override
   void initState() {
@@ -349,7 +349,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 const Text(
                   'Add Photo',
                   style: TextStyle(
-                    fontSize: 18,
+                    fontSize: 16,
                     fontWeight: FontWeight.w800,
                     color: Color(0xFF111827),
                   ),
@@ -393,7 +393,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 const SizedBox(height: 12),
                 SizedBox(
                   width: double.infinity,
-                  height: 54,
+                  height: 52,
                   child: OutlinedButton(
                     onPressed: () => Navigator.pop(sheetContext),
                     style: OutlinedButton.styleFrom(
@@ -405,7 +405,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                     child: const Text(
                       'Cancel',
                       style: TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF374151),
                       ),
@@ -689,7 +689,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   const Text(
                     'Submitted!',
                     style: TextStyle(
-                      fontSize: 18,
+                      fontSize: 16,
                       fontWeight: FontWeight.w800,
                     ),
                   ),
@@ -697,7 +697,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   const Text(
                     'Pending admin approval',
                     style: TextStyle(
-                      fontSize: 13,
+                      fontSize: 12,
                       color: Colors.black54,
                     ),
                   ),
@@ -720,7 +720,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                         'Done',
                         style: TextStyle(
                           fontWeight: FontWeight.w700,
-                          fontSize: 16,
+                          fontSize: 14,
                         ),
                       ),
                     ),
@@ -737,6 +737,11 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
   InputDecoration _inputDecoration(String hintText) {
     return InputDecoration(
       hintText: hintText,
+      hintStyle: const TextStyle(
+        fontSize: 12,
+        color: Color(0xFF94A3B8),
+        fontWeight: FontWeight.w500,
+      ),
       filled: true,
       fillColor: Colors.white,
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
@@ -756,6 +761,14 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
         borderRadius: BorderRadius.circular(28),
         borderSide: const BorderSide(color: Colors.red),
       ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(28),
+        borderSide: const BorderSide(color: Colors.red, width: 1.2),
+      ),
+      errorStyle: const TextStyle(
+        fontSize: 11,
+        height: 1.2,
+      ),
     );
   }
 
@@ -765,9 +778,9 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 17,
-          fontWeight: FontWeight.w700,
-          color: Color(0xFF1F2937),
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
+          color: Color(0xFF1E293B),
         ),
       ),
     );
@@ -816,9 +829,8 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
           color: isSelected ? const Color(0xFFE8F8EF) : Colors.white,
           borderRadius: BorderRadius.circular(18),
           border: Border.all(
-            color: isSelected
-                ? const Color(0xFF16A34A)
-                : Colors.grey.shade300,
+            color:
+            isSelected ? const Color(0xFF16A34A) : Colors.grey.shade300,
             width: 1.2,
           ),
         ),
@@ -829,12 +841,13 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
               color: isSelected
                   ? const Color(0xFF15803D)
                   : const Color(0xFF6B7280),
-              size: 28,
+              size: 24,
             ),
             const SizedBox(height: 10),
             Text(
               label,
               style: TextStyle(
+                fontSize: 12,
                 color: isSelected
                     ? const Color(0xFF15803D)
                     : const Color(0xFF374151),
@@ -923,7 +936,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
             Text(
               label,
               style: TextStyle(
-                fontSize: 14,
+                fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: isSelected
                     ? const Color(0xFF15803D)
@@ -963,7 +976,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 child: Text(
                   'Choose recyclable items',
                   style: TextStyle(
-                    fontSize: 13,
+                    fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: Color(0xFF6B7280),
                   ),
@@ -992,7 +1005,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                         isAllSelected
                             ? Icons.close_rounded
                             : Icons.done_all_rounded,
-                        size: 16,
+                        size: 15,
                         color: isAllSelected
                             ? const Color(0xFF15803D)
                             : const Color(0xFF0FA66A),
@@ -1001,7 +1014,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                       Text(
                         isAllSelected ? 'Clear All' : 'Select All',
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: 11.5,
                           fontWeight: FontWeight.w700,
                           color: isAllSelected
                               ? const Color(0xFF15803D)
@@ -1059,7 +1072,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
             if (isSelected) ...[
               const Icon(
                 Icons.check_circle_rounded,
-                size: 16,
+                size: 15,
                 color: Color(0xFF15803D),
               ),
               const SizedBox(width: 6),
@@ -1067,7 +1080,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
             Text(
               material,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12,
                 fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
                 color: isSelected
                     ? const Color(0xFF15803D)
@@ -1118,7 +1131,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                     Text(
                       title,
                       style: const TextStyle(
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF111827),
                       ),
@@ -1127,7 +1140,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                     Text(
                       subtitle,
                       style: const TextStyle(
-                        fontSize: 13,
+                        fontSize: 12,
                         color: Color(0xFF6B7280),
                       ),
                     ),
@@ -1137,7 +1150,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
               const Icon(
                 Icons.chevron_right_rounded,
                 color: Color(0xFF9CA3AF),
-                size: 24,
+                size: 22,
               ),
             ],
           ),
@@ -1181,14 +1194,14 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
               Icon(
                 Icons.add_a_photo_outlined,
                 color: Color(0xFF0FA66A),
-                size: 34,
+                size: 32,
               ),
               SizedBox(height: 8),
               Text(
                 'Upload one photo',
                 style: TextStyle(
                   color: Color(0xFF1F2937),
-                  fontSize: 15,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                 ),
               ),
@@ -1197,7 +1210,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 'Required for verification',
                 style: TextStyle(
                   color: Color(0xFF6B7280),
-                  fontSize: 13,
+                  fontSize: 12,
                 ),
               ),
             ],
@@ -1209,7 +1222,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   'Tap to change photo',
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 15,
+                    fontSize: 14,
                     fontWeight: FontWeight.w700,
                   ),
                 ),
@@ -1262,6 +1275,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
           icon: const Icon(
             Icons.arrow_back_ios_new_rounded,
             color: Colors.black87,
+            size: 20,
           ),
           onPressed: () => Navigator.pop(context),
         ),
@@ -1269,9 +1283,9 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
         title: const Text(
           'New Recycle Point',
           style: TextStyle(
-            color: Color(0xFF1F2937),
+            color: Color(0xFF1E293B),
             fontWeight: FontWeight.w800,
-            fontSize: 22,
+            fontSize: 20,
           ),
         ),
       ),
@@ -1299,6 +1313,11 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                     key: _privateRestrictionFieldKey,
                     focusNode: _privateRestrictionFocus,
                     controller: _privateRestrictionController,
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                      color: Color(0xFF334155),
+                    ),
                     decoration: _inputDecoration(
                       'e.g. Residents Only / Students & Staff Only',
                     ),
@@ -1354,7 +1373,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                             Text(
                               'Detected Location',
                               style: TextStyle(
-                                fontSize: 13,
+                                fontSize: 11.5,
                                 color: Colors.grey.shade600,
                                 fontWeight: FontWeight.w500,
                               ),
@@ -1363,7 +1382,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                             Text(
                               _detectedLocationName,
                               style: const TextStyle(
-                                fontSize: 14,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w700,
                                 color: Color(0xFF1F2937),
                                 height: 1.35,
@@ -1374,7 +1393,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                               Text(
                                 'Lat: ${_latitude!.toStringAsFixed(6)}, Lng: ${_longitude!.toStringAsFixed(6)}',
                                 style: TextStyle(
-                                  fontSize: 12,
+                                  fontSize: 11,
                                   color: Colors.grey.shade700,
                                 ),
                               ),
@@ -1396,6 +1415,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                             : const Icon(
                           Icons.refresh_rounded,
                           color: Color(0xFF6B7280),
+                          size: 20,
                         ),
                       ),
                     ],
@@ -1409,6 +1429,12 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   focusNode: _addressFocus,
                   controller: _addressController,
                   maxLines: 3,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                    height: 1.4,
+                  ),
                   decoration: _inputDecoration(
                     'Detected address will appear here',
                   ).copyWith(
@@ -1435,8 +1461,9 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                 Text(
                   'The system auto-detects the address. You can edit it if the road or full address is incomplete.',
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: 11,
                     color: Colors.grey.shade600,
+                    height: 1.4,
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -1446,6 +1473,11 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   key: _pointNameFieldKey,
                   focusNode: _pointNameFocus,
                   controller: _pointNameController,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
                   decoration:
                   _inputDecoration('e.g. New World Park Recycle Point'),
                   validator: (value) {
@@ -1478,6 +1510,11 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   focusNode: _phoneFocus,
                   controller: _phoneController,
                   keyboardType: TextInputType.phone,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
                   decoration: _inputDecoration('e.g. 0123456789'),
                   validator: (value) {
                     final text = value?.trim() ?? '';
@@ -1507,6 +1544,11 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   focusNode: _emailFocus,
                   controller: _emailController,
                   keyboardType: TextInputType.emailAddress,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                  ),
                   decoration: _inputDecoration('e.g. contact@hub.com'),
                   validator: (value) {
                     final text = value?.trim() ?? '';
@@ -1533,10 +1575,15 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                   focusNode: _notesFocus,
                   controller: _notesController,
                   maxLines: 4,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: Color(0xFF334155),
+                    height: 1.4,
+                  ),
                   decoration: _inputDecoration(
                     'e.g. Near entrance, beside parking area...',
                   ).copyWith(
-                    hintStyle: TextStyle(color: Colors.grey.shade500),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 18,
                       vertical: 18,
@@ -1577,7 +1624,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                         : const Text(
                       'Submit',
                       style: TextStyle(
-                        fontSize: 20,
+                        fontSize: 16,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
@@ -1600,7 +1647,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                         padding: EdgeInsets.only(top: 1),
                         child: Icon(
                           Icons.info_outline,
-                          size: 18,
+                          size: 17,
                           color: Color(0xFF16A34A),
                         ),
                       ),
@@ -1609,7 +1656,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
                         child: Text(
                           'The system auto-detects the full address and area. You can correct the address before submission. Latitude and longitude are still saved from your device for accuracy. Operating hours will be verified and added by admin before approval.',
                           style: TextStyle(
-                            fontSize: 12,
+                            fontSize: 11,
                             height: 1.4,
                             color: Colors.grey.shade700,
                           ),

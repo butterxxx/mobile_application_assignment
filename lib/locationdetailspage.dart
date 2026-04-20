@@ -131,7 +131,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     final isOpenNow = !isClosedToday && _isOpenNow(openTime, closeTime);
 
     return Scaffold(
-      backgroundColor: Colors.white,
+      backgroundColor: const Color(0xFFF7F9F8),
       body: SafeArea(
         child: SingleChildScrollView(
           child: Column(
@@ -226,15 +226,14 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
               ),
             ),
           ),
-
           SizedBox(width: rw(12)),
           Expanded(
             child: Text(
               'Location Details',
               style: TextStyle(
-                fontSize: rf(22),
+                fontSize: rf(20),
                 fontWeight: FontWeight.w800,
-                color: const Color(0xFF1F2937),
+                color: const Color(0xFF1E293B),
               ),
             ),
           ),
@@ -279,314 +278,320 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
         required List<String> closedDays,
         required bool isOpenNow,
       }) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     final isPrivate = accessType == 'private';
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  name,
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF111827),
-                    height: 1.15,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                padding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-                decoration: BoxDecoration(
-                  color: isOpenNow
-                      ? const Color(0xFFE7F6EE)
-                      : const Color(0xFFFDECEC),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  isOpenNow ? 'OPEN' : 'CLOSED',
-                  style: TextStyle(
-                    color: isOpenNow
-                        ? const Color(0xFF178A57)
-                        : const Color(0xFFDC2626),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  size: 16,
-                  color: AppColors.primaryGreen,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  _getDistanceText(),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF6B7280),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  '•',
-                  style: TextStyle(color: Color(0xFF9CA3AF)),
-                ),
-                const SizedBox(width: 6),
-                Text(
-                  _getTypeLabel(type),
-                  style: const TextStyle(
-                    fontSize: 13,
-                    color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const SizedBox(width: 6),
-                const Text(
-                  '•',
-                  style: TextStyle(color: Color(0xFF9CA3AF)),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding:
-                  const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: isPrivate
-                        ? const Color(0xFFFDECEC)
-                        : const Color(0xFFE7F6EE),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Text(
-                    isPrivate ? 'PRIVATE' : 'PUBLIC',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w800,
-                      color: isPrivate
-                          ? const Color(0xFFDC2626)
-                          : const Color(0xFF178A57),
-                    ),
-                  ),
-                ),
-              ],
+      padding: EdgeInsets.fromLTRB(rw(16), rw(16), rw(16), 0),
+      child: Container(
+        width: double.infinity,
+        padding: EdgeInsets.all(rw(18)),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(rw(24)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.035),
+              blurRadius: rw(12),
+              offset: Offset(0, rw(4)),
             ),
-          ),
-          const SizedBox(height: 18),
-          Row(
-            children: [
-              Expanded(
-                child: _actionButton(
-                  icon: Icons.call_outlined,
-                  label: 'Call',
-                  onTap: () => _callPhone(phone),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _actionButton(
-                  icon: Icons.email_outlined,
-                  label: 'Email',
-                  onTap: () => _sendEmail(email),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _actionButton(
-                  icon: Icons.share_outlined,
-                  label: 'Share',
-                  onTap: () => _shareLocation(address, latitude, longitude),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 18),
-          _contactRow(Icons.alternate_email, email),
-          const SizedBox(height: 10),
-          _contactRow(Icons.call_outlined, phone),
-          const SizedBox(height: 22),
-          const Text(
-            'Recycle Categories',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF111827),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Wrap(
-            spacing: 14,
-            runSpacing: 14,
-            children: materials.isEmpty
-                ? [_categoryItem('General', Icons.recycling)]
-                : materials
-                .map((m) => _categoryItem(m, _getMaterialIcon(m)))
-                .toList(),
-          ),
-          const SizedBox(height: 26),
-          const Text(
-            'Operating Hours',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF111827),
-            ),
-          ),
-          const SizedBox(height: 14),
-          ..._buildOperatingHours(
-            openTime: openTime,
-            closeTime: closeTime,
-            closedDays: closedDays,
-          ),
-          const SizedBox(height: 26),
-          const Text(
-            'Location',
-            style: TextStyle(
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-              color: Color(0xFF111827),
-            ),
-          ),
-          const SizedBox(height: 14),
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xFFF4F6F8),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: Row(
+          ],
+          border: Border.all(color: const Color(0xFFF1F5F9)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Icon(
-                  Icons.location_on_outlined,
-                  color: AppColors.primaryGreen,
-                ),
-                const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    address,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      color: Color(0xFF4B5563),
-                      height: 1.5,
+                    name,
+                    style: TextStyle(
+                      fontSize: rf(16),
+                      fontWeight: FontWeight.w800,
+                      color: const Color(0xFF1E293B),
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                SizedBox(width: rw(12)),
+                Container(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: rw(12),
+                    vertical: rw(6),
+                  ),
+                  decoration: BoxDecoration(
+                    color: isOpenNow
+                        ? const Color(0xFFE7F6EE)
+                        : const Color(0xFFFDECEC),
+                    borderRadius: BorderRadius.circular(rw(18)),
+                  ),
+                  child: Text(
+                    isOpenNow ? 'OPEN' : 'CLOSED',
+                    style: TextStyle(
+                      color: isOpenNow
+                          ? const Color(0xFF178A57)
+                          : const Color(0xFFDC2626),
+                      fontSize: rf(10.5),
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.3,
                     ),
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 16),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(18),
-            child: Material(
-              color: Colors.transparent,
-              child: InkWell(
-                onTap: () => _showMapOptionsSheet(latitude, longitude, address),
-                child: Stack(
-                  children: [
-                    SizedBox(
-                      height: 150,
-                      width: double.infinity,
-                      child: (latitude != null && longitude != null)
-                          ? IgnorePointer(
-                        child: FlutterMap(
-                          options: MapOptions(
-                            initialCenter: LatLng(latitude, longitude),
-                            initialZoom: 16,
-                          ),
-                          children: [
-                            TileLayer(
-                              urlTemplate:
-                              'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                              userAgentPackageName: 'com.example.recyclehub',
-                            ),
-                            MarkerLayer(
-                              markers: [
-                                Marker(
-                                  point: LatLng(latitude, longitude),
-                                  width: 40,
-                                  height: 40,
-                                  child: const Icon(
-                                    Icons.location_pin,
-                                    size: 40,
-                                    color: Color(0xFF0E9F6E),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      )
-                          : Container(
-                        color: const Color(0xFFE5E7EB),
-                        child: const Center(
-                          child: Icon(
-                            Icons.map_outlined,
-                            size: 42,
-                            color: Color(0xFF6B7280),
-                          ),
-                        ),
+            SizedBox(height: rw(10)),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    size: 16,
+                    color: AppColors.primaryGreen,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _getDistanceText(),
+                    style: TextStyle(
+                      fontSize: rf(11.5),
+                      color: const Color(0xFF64748B),
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  SizedBox(width: rw(6)),
+                  const Text(
+                    '•',
+                    style: TextStyle(color: Color(0xFF9CA3AF)),
+                  ),
+                  SizedBox(width: rw(6)),
+                  Text(
+                    _getTypeLabel(type),
+                    style: TextStyle(
+                      fontSize: rf(11.5),
+                      color: AppColors.primaryGreen,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  SizedBox(width: rw(6)),
+                  const Text(
+                    '•',
+                    style: TextStyle(color: Color(0xFF9CA3AF)),
+                  ),
+                  SizedBox(width: rw(6)),
+                  Container(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: rw(8),
+                      vertical: rw(3),
+                    ),
+                    decoration: BoxDecoration(
+                      color: isPrivate
+                          ? const Color(0xFFFDECEC)
+                          : const Color(0xFFE7F6EE),
+                      borderRadius: BorderRadius.circular(rw(12)),
+                    ),
+                    child: Text(
+                      isPrivate ? 'PRIVATE' : 'PUBLIC',
+                      style: TextStyle(
+                        fontSize: rf(10),
+                        fontWeight: FontWeight.w800,
+                        color: isPrivate
+                            ? const Color(0xFFDC2626)
+                            : const Color(0xFF178A57),
                       ),
                     ),
-
-                    Positioned(
-                      top: 10,
-                      right: 10,
-                      child: IgnorePointer(
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.6),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Row(
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: rw(18)),
+            Row(
+              children: [
+                Expanded(
+                  child: _actionButton(
+                    context,
+                    icon: Icons.call_outlined,
+                    label: 'Call',
+                    onTap: () => _callPhone(phone),
+                  ),
+                ),
+                SizedBox(width: rw(12)),
+                Expanded(
+                  child: _actionButton(
+                    context,
+                    icon: Icons.email_outlined,
+                    label: 'Email',
+                    onTap: () => _sendEmail(email),
+                  ),
+                ),
+                SizedBox(width: rw(12)),
+                Expanded(
+                  child: _actionButton(
+                    context,
+                    icon: Icons.share_outlined,
+                    label: 'Share',
+                    onTap: () => _shareLocation(address, latitude, longitude),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: rw(18)),
+            _infoSectionTitle(context, 'Contact Info'),
+            SizedBox(height: rw(12)),
+            _contactRow(context, Icons.alternate_email, email),
+            SizedBox(height: rw(10)),
+            _contactRow(context, Icons.call_outlined, phone),
+            SizedBox(height: rw(22)),
+            _infoSectionTitle(context, 'Recycle Categories'),
+            SizedBox(height: rw(14)),
+            Wrap(
+              spacing: rw(14),
+              runSpacing: rw(14),
+              children: materials.isEmpty
+                  ? [_categoryItem(context, 'General', Icons.recycling)]
+                  : materials
+                  .map((m) => _categoryItem(context, m, _getMaterialIcon(m)))
+                  .toList(),
+            ),
+            SizedBox(height: rw(26)),
+            _infoSectionTitle(context, 'Operating Hours'),
+            SizedBox(height: rw(14)),
+            ..._buildOperatingHours(
+              context,
+              openTime: openTime,
+              closeTime: closeTime,
+              closedDays: closedDays,
+            ),
+            SizedBox(height: rw(26)),
+            _infoSectionTitle(context, 'Location'),
+            SizedBox(height: rw(14)),
+            Container(
+              padding: EdgeInsets.all(rw(14)),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF4F6F8),
+                borderRadius: BorderRadius.circular(rw(18)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.location_on_outlined,
+                    color: AppColors.primaryGreen,
+                  ),
+                  SizedBox(width: rw(8)),
+                  Expanded(
+                    child: Text(
+                      address,
+                      style: TextStyle(
+                        fontSize: rf(12),
+                        color: const Color(0xFF4B5563),
+                        height: 1.5,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: rw(16)),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(rw(18)),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  onTap: () => _showMapOptionsSheet(latitude, longitude, address),
+                  child: Stack(
+                    children: [
+                      SizedBox(
+                        height: rw(150),
+                        width: double.infinity,
+                        child: (latitude != null && longitude != null)
+                            ? IgnorePointer(
+                          child: FlutterMap(
+                            options: MapOptions(
+                              initialCenter: LatLng(latitude, longitude),
+                              initialZoom: 16,
+                            ),
                             children: [
-                              Icon(
-                                Icons.touch_app,
-                                size: 14,
-                                color: Colors.white,
+                              TileLayer(
+                                urlTemplate:
+                                'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                                userAgentPackageName:
+                                'com.example.recyclehub',
                               ),
-                              SizedBox(width: 4),
-                              Text(
-                                'Tap to open',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                ),
+                              MarkerLayer(
+                                markers: [
+                                  Marker(
+                                    point: LatLng(latitude, longitude),
+                                    width: rw(34),
+                                    height: rw(34),
+                                    child: Icon(
+                                      Icons.location_pin,
+                                      size: rw(34),
+                                      color: isPrivate
+                                          ? const Color(0xFFDC2626)
+                                          : const Color(0xFF0E9F6E),
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                           ),
+                        )
+                            : Container(
+                          color: const Color(0xFFE5E7EB),
+                          child: const Center(
+                            child: Icon(
+                              Icons.map_outlined,
+                              size: 42,
+                              color: Color(0xFF6B7280),
+                            ),
+                          ),
                         ),
                       ),
-                    ),
-
-                    Positioned.fill(
-                      child: Container(
-                        color: Colors.transparent,
+                      Positioned(
+                        top: rw(10),
+                        right: rw(10),
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: rw(10),
+                              vertical: rw(6),
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.6),
+                              borderRadius: BorderRadius.circular(rw(14)),
+                            ),
+                            child: Text(
+                              'Tap to open',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: rf(10.5),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
-                    ),
-                  ],
+                      Positioned.fill(
+                        child: Container(
+                          color: Colors.transparent,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(height: 24),
-        ],
+            SizedBox(height: rw(6)),
+          ],
+        ),
       ),
     );
   }
@@ -606,31 +611,53 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     );
   }
 
-  Widget _actionButton({
-    required IconData icon,
-    required String label,
-    required VoidCallback onTap,
-  }) {
+  Widget _infoSectionTitle(BuildContext context, String text) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+    double rf(double value) => value * scale;
+
+    return Text(
+      text,
+      style: TextStyle(
+        fontSize: rf(14),
+        fontWeight: FontWeight.w800,
+        color: const Color(0xFF1E293B),
+      ),
+    );
+  }
+
+  Widget _actionButton(
+      BuildContext context, {
+        required IconData icon,
+        required String label,
+        required VoidCallback onTap,
+      }) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return InkWell(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(rw(18)),
       onTap: onTap,
       child: Container(
-        height: 74,
+        height: rw(72),
         decoration: BoxDecoration(
           color: const Color(0xFFF3F5F7),
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(rw(18)),
+          border: Border.all(color: const Color(0xFFEAEFF4)),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(icon, color: AppColors.darkGreen),
-            const SizedBox(height: 6),
+            Icon(icon, color: AppColors.darkGreen, size: rw(20)),
+            SizedBox(height: rw(6)),
             Text(
               label,
-              style: const TextStyle(
-                fontSize: 13,
-                color: Color(0xFF374151),
-                fontWeight: FontWeight.w500,
+              style: TextStyle(
+                fontSize: rf(12),
+                color: const Color(0xFF374151),
+                fontWeight: FontWeight.w600,
               ),
             ),
           ],
@@ -705,17 +732,24 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     );
   }
 
-  Widget _contactRow(IconData icon, String value) {
+  Widget _contactRow(BuildContext context, IconData icon, String value) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
     return Row(
       children: [
-        Icon(icon, size: 18, color: const Color(0xFF6B7280)),
-        const SizedBox(width: 10),
+        Icon(icon, size: rw(17), color: const Color(0xFF6B7280)),
+        SizedBox(width: rw(10)),
         Expanded(
           child: Text(
             value,
-            style: const TextStyle(
-              fontSize: 14,
-              color: Color(0xFF4B5563),
+            style: TextStyle(
+              fontSize: rf(12),
+              color: const Color(0xFF4B5563),
+              fontWeight: FontWeight.w500,
+              height: 1.4,
             ),
           ),
         ),
@@ -723,36 +757,54 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
     );
   }
 
-  Widget _categoryItem(String text, IconData icon) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Container(
-          width: 58,
-          height: 58,
-          decoration: const BoxDecoration(
-            color: Color(0xFFE8F5EE),
-            shape: BoxShape.circle,
+  Widget _categoryItem(BuildContext context, String text, IconData icon) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return SizedBox(
+      width: rw(78),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: rw(54),
+            height: rw(54),
+            decoration: const BoxDecoration(
+              color: Color(0xFFE8F5EE),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              color: AppColors.primaryGreen,
+              size: rw(24),
+            ),
           ),
-          child: Icon(icon, color: AppColors.primaryGreen),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 12,
-            color: Color(0xFF374151),
+          SizedBox(height: rw(8)),
+          Text(
+            text,
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: rf(11),
+              color: const Color(0xFF374151),
+              fontWeight: FontWeight.w500,
+              height: 1.3,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 
-  List<Widget> _buildOperatingHours({
-    required String openTime,
-    required String closeTime,
-    required List<String> closedDays,
-  }) {
+  List<Widget> _buildOperatingHours(
+      BuildContext context, {
+        required String openTime,
+        required String closeTime,
+        required List<String> closedDays,
+      }) {
     final todayName = _getTodayName();
     final normalizedClosedDays =
     closedDays.map((e) => e.toLowerCase().trim()).toList();
@@ -776,6 +828,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
 
       widgets.add(
         _hoursRow(
+          context,
           _capitalize(day),
           isClosed
               ? 'Closed'
@@ -796,17 +849,20 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
   }
 
   Widget _hoursRow(
+      BuildContext context,
       String day,
       String time, {
         bool isHighlight = false,
         bool isClosed = false,
       }) {
+    final screenWidth = MediaQuery.of(context).size.width;
+    final scale = (screenWidth / 390).clamp(0.84, 1.0);
+    double rf(double value) => value * scale;
+
     final Color color;
 
     if (isHighlight) {
-      color = isClosed
-          ? const Color(0xFFDC2626)
-          : AppColors.primaryGreen;
+      color = isClosed ? const Color(0xFFDC2626) : AppColors.primaryGreen;
     } else {
       color = const Color(0xFF374151);
     }
@@ -817,7 +873,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
           child: Text(
             day,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: rf(12.5),
               fontWeight: isHighlight ? FontWeight.w700 : FontWeight.w500,
               color: color,
             ),
@@ -826,7 +882,7 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
         Text(
           time,
           style: TextStyle(
-            fontSize: 15,
+            fontSize: rf(12.5),
             fontWeight: isHighlight ? FontWeight.w700 : FontWeight.w600,
             color: color,
           ),
@@ -838,15 +894,25 @@ class _LocationDetailsPageState extends State<LocationDetailsPage> {
   IconData _getMaterialIcon(String text) {
     final lower = text.toLowerCase();
 
-    if (lower.contains('plastic')) return Icons.recycling;
-    if (lower.contains('paper')) return Icons.description_outlined;
-    if (lower.contains('glass')) return Icons.wine_bar_outlined;
-    if (lower.contains('metal')) return Icons.hardware_outlined;
-    if (lower.contains('ewaste') || lower.contains('e-waste')) {
-      return Icons.devices_other_outlined;
+      if (lower.contains('plastic')) return Icons.recycling;
+      if (lower.contains('paper and cardboards')) return Icons.description_outlined;
+      if (lower.contains('glass')) return Icons.wine_bar_outlined;
+      if (lower.contains('metal')) return Icons.hardware_outlined;
+
+      if (lower.contains('ewaste') || lower.contains('e-waste')) {
+        return Icons.devices_other_outlined;
+      }
+
+      if (lower.contains('food')) {
+        return Icons.restaurant_outlined;
+      }
+
+      if (lower.contains('clothing') || lower.contains('cloth')) {
+        return Icons.checkroom_outlined;
+      }
+
+      return Icons.eco_outlined;
     }
-    return Icons.eco_outlined;
-  }
 
   String _getTypeLabel(String type) {
     switch (type.toLowerCase()) {

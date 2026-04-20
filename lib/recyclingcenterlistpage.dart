@@ -919,6 +919,8 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
     final isOpenNow = item['is_open_now'] == true;
 
     final materials = _toStringList(item['materials'] ?? item['categories']);
+    final visibleMaterials = materials.take(3).toList();
+    final hasMoreMaterials = materials.length > 3;
 
     final accessType = (item['access_type'] ?? item['accessibility'] ?? '')
         .toString()
@@ -1068,10 +1070,11 @@ class _RecyclingCenterListPageState extends State<RecyclingCenterListPage> {
                     spacing: rw(8),
                     runSpacing: rw(8),
                     children: [
-                      ...materials.take(3).map((material) {
+                      ...visibleMaterials.map((material) {
                         return _buildMaterialChip(material, scale);
                       }),
-                      _buildGreyChip('View more', scale),
+                      if (hasMoreMaterials)
+                        _buildGreyChip('View more', scale),
                     ],
                   ),
                   SizedBox(height: rw(20)),
