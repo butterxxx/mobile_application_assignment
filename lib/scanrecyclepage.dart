@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -36,6 +37,8 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
   bool _modelReady = false;
   bool _isCapturing = false;
   bool _isAddingToCart = false;
+  bool _isSwitchingCamera = false;
+
   double _minAvailableZoom = 1.0;
   double _maxAvailableZoom = 1.0;
   double _currentZoomLevel = 1.0;
@@ -79,7 +82,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       });
     });
 
-    _weightController.text = estimatedWeight.toStringAsFixed(2);
+    _weightController.text = estimatedWeight.toStringAsFixed(3);
     _quantityController.text = quantity.toString();
   }
 
@@ -102,6 +105,10 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
     );
   }
 
+  double _roundTo3Decimals(double value) {
+    return double.parse(value.toStringAsFixed(3));
+  }
+
   Future<void> _initModel() async {
     try {
       await _tfliteService.loadModel(
@@ -121,7 +128,10 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
   Future<void> _initCamera() async {
     try {
       final cameras = await availableCameras();
-      if (cameras.isEmpty) return;
+      if (cameras.isEmpty) {
+        _showSnackBar('No camera found on this device.');
+        return;
+      }
 
       final CameraDescription selectedCamera = _isRearCameraSelected
           ? cameras.firstWhere(
@@ -133,21 +143,22 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
         orElse: () => cameras.first,
       );
 
-      _cameraController = CameraController(
+      final controller = CameraController(
         selectedCamera,
         ResolutionPreset.high,
         enableAudio: false,
       );
 
-      _initializeControllerFuture = _cameraController!.initialize();
+      _cameraController = controller;
+      _initializeControllerFuture = controller.initialize();
       await _initializeControllerFuture;
 
-      _minAvailableZoom = await _cameraController!.getMinZoomLevel();
-      _maxAvailableZoom = await _cameraController!.getMaxZoomLevel();
+      _minAvailableZoom = await controller.getMinZoomLevel();
+      _maxAvailableZoom = await controller.getMaxZoomLevel();
       _currentZoomLevel = _minAvailableZoom;
       _baseZoomLevel = _currentZoomLevel;
 
-      await _cameraController!.setZoomLevel(_currentZoomLevel);
+      await controller.setZoomLevel(_currentZoomLevel);
 
       if (!mounted) return;
       setState(() {});
@@ -178,7 +189,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       }
     });
 
-    _weightController.text = '0.00';
+    _weightController.text = '0.000';
     _quantityController.text = '1';
   }
 
@@ -203,8 +214,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       fileOptions: const FileOptions(upsert: false),
     );
 
-    final imageUrl =
-    _supabase.storage.from(_imageBucket).getPublicUrl(storagePath);
+    final imageUrl = _supabase.storage.from(_imageBucket).getPublicUrl(storagePath);
 
     return {
       'storage_path': storagePath,
@@ -224,7 +234,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       return;
     }
 
-    if (_isCapturing) return;
+    if (_isCapturing || _isSwitchingCamera) return;
 
     try {
       _resetDetectedState(clearCapturedImage: true);
@@ -275,6 +285,9 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
         return;
       }
 
+      final defaultWeight =
+      ((data['default_estimated_weight_kg'] ?? 0.0) as num).toDouble();
+
       if (!mounted) return;
       setState(() {
         scanErrorMessage = null;
@@ -292,16 +305,16 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
         recyclabilityText =
             (data['recyclable_status'] ?? 'Recyclable').toString().toUpperCase();
 
-        estimatedWeight =
-            ((data['default_estimated_weight_kg'] ?? 0.0) as num).toDouble();
+        estimatedWeight = _roundTo3Decimals(
+          defaultWeight <= 0 ? 0.001 : defaultWeight.clamp(0.001, 99.0),
+        );
 
-        co2RatePerKg =
-            ((data['co2_factor_per_kg'] ?? 0.0) as num).toDouble();
+        co2RatePerKg = ((data['co2_factor_per_kg'] ?? 0.0) as num).toDouble();
 
         quantity = 1;
       });
 
-      _weightController.text = estimatedWeight.toStringAsFixed(2);
+      _weightController.text = estimatedWeight.toStringAsFixed(3);
       _quantityController.text = quantity.toString();
 
       _showSnackBar(
@@ -346,7 +359,10 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
         imageFile: _capturedImageFile!,
       );
 
-      final double singleItemCo2Reduction = estimatedWeight * co2RatePerKg;
+      final double finalWeight = _roundTo3Decimals(estimatedWeight.clamp(0.001, 99.0));
+      final int finalQuantity = quantity.clamp(1, 999);
+      final double singleItemCo2Reduction =
+      _roundTo3Decimals(finalWeight * co2RatePerKg);
 
       await _supabase.from('cart').insert({
         'user_id': user.id,
@@ -354,14 +370,15 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
         'category_id': detectedCategoryId,
         'item_name': itemName,
         'category': categoryName,
-        'weight': estimatedWeight,
-        'quantity': quantity,
+        'weight': finalWeight,
+        'quantity': finalQuantity,
         'co2_reduction': singleItemCo2Reduction,
         'is_selected': true,
         'status': 0,
         'image_url': uploadResult['image_url'],
         'storage_path': uploadResult['storage_path'],
         'created_at': DateTime.now().toIso8601String(),
+        'updated_at': null,
       });
 
       _showSnackBar('$itemName added to recycle cart successfully.');
@@ -395,15 +412,23 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       await _cameraController!.setFlashMode(
         flashEnabled ? FlashMode.torch : FlashMode.off,
       );
+
       if (!mounted) return;
       setState(() {});
     } catch (e) {
+      flashEnabled = !flashEnabled;
       _showSnackBar('Flash error: $e');
     }
   }
 
   Future<void> _switchCamera() async {
+    if (_isSwitchingCamera) return;
+
     try {
+      setState(() {
+        _isSwitchingCamera = true;
+      });
+
       _isRearCameraSelected = !_isRearCameraSelected;
       flashEnabled = false;
 
@@ -417,6 +442,11 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       await _initCamera();
     } catch (e) {
       _showSnackBar('Switch camera failed: $e');
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        _isSwitchingCamera = false;
+      });
     }
   }
 
@@ -429,7 +459,6 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       return;
     }
 
-    // 两指缩放才处理
     if (details.pointerCount < 2) return;
 
     final double newZoom = (_baseZoomLevel * details.scale).clamp(
@@ -442,24 +471,23 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
     _currentZoomLevel = newZoom;
     await _cameraController!.setZoomLevel(_currentZoomLevel);
 
-    if (mounted) {
-      setState(() {});
-    }
+    if (!mounted) return;
+    setState(() {});
   }
 
   void _increaseWeight() {
     if (!hasDetectedItem) return;
     setState(() {
-      estimatedWeight = (estimatedWeight + 0.01).clamp(0.01, 99.0);
-      _weightController.text = estimatedWeight.toStringAsFixed(2);
+      estimatedWeight = _roundTo3Decimals((estimatedWeight + 0.001).clamp(0.001, 99.0));
+      _weightController.text = estimatedWeight.toStringAsFixed(3);
     });
   }
 
   void _decreaseWeight() {
     if (!hasDetectedItem) return;
     setState(() {
-      estimatedWeight = (estimatedWeight - 0.01).clamp(0.01, 99.0);
-      _weightController.text = estimatedWeight.toStringAsFixed(2);
+      estimatedWeight = _roundTo3Decimals((estimatedWeight - 0.001).clamp(0.001, 99.0));
+      _weightController.text = estimatedWeight.toStringAsFixed(3);
     });
   }
 
@@ -475,6 +503,42 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
     if (!hasDetectedItem) return;
     setState(() {
       quantity = (quantity - 1).clamp(1, 999);
+      _quantityController.text = quantity.toString();
+    });
+  }
+
+  void _handleWeightChanged(String value) {
+    if (!hasDetectedItem) return;
+    final parsed = double.tryParse(value);
+    if (parsed != null) {
+      setState(() {
+        estimatedWeight = _roundTo3Decimals(parsed.clamp(0.001, 99.0));
+      });
+    }
+  }
+
+  void _handleWeightSubmitted(String value) {
+    final parsed = double.tryParse(value);
+    setState(() {
+      estimatedWeight = _roundTo3Decimals((parsed ?? 0.001).clamp(0.001, 99.0));
+      _weightController.text = estimatedWeight.toStringAsFixed(3);
+    });
+  }
+
+  void _handleQuantityChanged(String value) {
+    if (!hasDetectedItem) return;
+    final parsed = int.tryParse(value);
+    if (parsed != null) {
+      setState(() {
+        quantity = parsed.clamp(1, 999);
+      });
+    }
+  }
+
+  void _handleQuantitySubmitted(String value) {
+    final parsed = int.tryParse(value);
+    setState(() {
+      quantity = (parsed ?? 1).clamp(1, 999);
       _quantityController.text = quantity.toString();
     });
   }
@@ -588,7 +652,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                     iconColor: AppColors.white,
                   ),
                   GestureDetector(
-                    onTap: _isCapturing ? null : _captureImage,
+                    onTap: (_isCapturing || _isSwitchingCamera) ? null : _captureImage,
                     child: Container(
                       width: mainButtonSize,
                       height: mainButtonSize,
@@ -802,25 +866,26 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                         child: Center(
                                           child: Row(
                                             mainAxisSize: MainAxisSize.min,
-                                            mainAxisAlignment:
-                                            MainAxisAlignment.spaceBetween,
                                             children: [
                                               SizedBox(
-                                                width: 50,
+                                                width: 58,
                                                 child: TextField(
                                                   controller: _weightController,
                                                   enabled: hasDetectedItem,
                                                   keyboardType:
-                                                  const TextInputType
-                                                      .numberWithOptions(
+                                                  const TextInputType.numberWithOptions(
                                                     decimal: true,
                                                   ),
+                                                  inputFormatters: [
+                                                    FilteringTextInputFormatter.allow(
+                                                      RegExp(r'^\d{0,2}(\.\d{0,3})?$'),
+                                                    ),
+                                                  ],
                                                   textAlign: TextAlign.center,
                                                   style: const TextStyle(
                                                     fontSize: 20,
                                                     fontWeight: FontWeight.w800,
-                                                    color:
-                                                    AppColors.scanDarkText,
+                                                    color: AppColors.scanDarkText,
                                                   ),
                                                   decoration:
                                                   const InputDecoration(
@@ -829,28 +894,8 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                     contentPadding:
                                                     EdgeInsets.zero,
                                                   ),
-                                                  onChanged: (value) {
-                                                    final parsed =
-                                                    double.tryParse(value);
-                                                    if (parsed != null) {
-                                                      setState(() {
-                                                        estimatedWeight = parsed
-                                                            .clamp(0.01, 99.0);
-                                                      });
-                                                    }
-                                                  },
-                                                  onSubmitted: (value) {
-                                                    final parsed =
-                                                    double.tryParse(value);
-                                                    setState(() {
-                                                      estimatedWeight =
-                                                          (parsed ?? 0.01)
-                                                              .clamp(0.01, 99.0);
-                                                      _weightController.text =
-                                                          estimatedWeight
-                                                              .toStringAsFixed(2);
-                                                    });
-                                                  },
+                                                  onChanged: _handleWeightChanged,
+                                                  onSubmitted: _handleWeightSubmitted,
                                                 ),
                                               ),
                                               const SizedBox(width: 4),
@@ -894,42 +939,24 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                             child: TextField(
                                               controller: _quantityController,
                                               enabled: hasDetectedItem,
-                                              keyboardType:
-                                              TextInputType.number,
+                                              keyboardType: TextInputType.number,
+                                              inputFormatters: [
+                                                FilteringTextInputFormatter.digitsOnly,
+                                                LengthLimitingTextInputFormatter(3),
+                                              ],
                                               textAlign: TextAlign.center,
                                               style: const TextStyle(
                                                 fontSize: 20,
                                                 fontWeight: FontWeight.w800,
-                                                color:
-                                                AppColors.scanDarkText,
+                                                color: AppColors.scanDarkText,
                                               ),
-                                              decoration:
-                                              const InputDecoration(
+                                              decoration: const InputDecoration(
                                                 isDense: true,
                                                 border: InputBorder.none,
-                                                contentPadding:
-                                                EdgeInsets.zero,
+                                                contentPadding: EdgeInsets.zero,
                                               ),
-                                              onChanged: (value) {
-                                                final parsed =
-                                                int.tryParse(value);
-                                                if (parsed != null) {
-                                                  setState(() {
-                                                    quantity =
-                                                        parsed.clamp(1, 99);
-                                                  });
-                                                }
-                                              },
-                                              onSubmitted: (value) {
-                                                final parsed =
-                                                int.tryParse(value);
-                                                setState(() {
-                                                  quantity =
-                                                      (parsed ?? 1).clamp(1, 999);
-                                                  _quantityController.text =
-                                                      quantity.toString();
-                                                });
-                                              },
+                                              onChanged: _handleQuantityChanged,
+                                              onSubmitted: _handleQuantitySubmitted,
                                             ),
                                           ),
                                         ),

@@ -9,6 +9,7 @@ import 'nearby_recycle_map_page.dart';
 import 'pickupcenterpage.dart';
 import 'pickupdetailspage.dart';
 import 'scanrecyclepage.dart';
+import 'dropoffhistorypage.dart';
 
 class ActivityHistoryPage extends StatefulWidget {
   const ActivityHistoryPage({super.key});
@@ -166,26 +167,73 @@ class _ActivityHistoryPageState extends State<ActivityHistoryPage> {
       return;
     }
 
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (_) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: const Text('Drop-off Details'),
-          content: const Text(
-            'Drop-off details page is not ready yet.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('OK'),
+    if (type == 'dropoff') {
+      try {
+        final rawId = activity['id'];
+
+        final response = await supabase
+            .from('dropoff')
+            .select('''
+            id,
+            location_name,
+            location_address,
+            dropoff_date,
+            status,
+            proof_photo_url,
+            total_weight,
+            total_co2_reduction,
+            created_at,
+            latitude,
+            longitude,
+            dropoff_items (
+                id,
+                cart_id,
+                item_name,
+                category,
+                quantity,
+                weight,
+                co2_reduction,
+                created_at,
+                cart:cart_id (
+                  image_url
+                )
+              )
+          ''')
+            .eq('id', rawId)
+            .maybeSingle();
+
+        if (!mounted) return;
+
+        if (response == null) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Drop-off record not found')),
+          );
+          return;
+        }
+
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => DropOffDetailsPage(
+              record: Map<String, dynamic>.from(response),
             ),
-          ],
+          ),
         );
-      },
+
+        await fetchActivities();
+        return;
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to open drop-off details: $e')),
+        );
+        return;
+      }
+    }
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Unknown activity type')),
     );
   }
 

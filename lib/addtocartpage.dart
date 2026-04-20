@@ -64,13 +64,14 @@ class _AddToCartPageState extends State<AddToCartPage> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  String _localNowIso() {
+    return DateTime.now().toIso8601String();
+  }
+
   double _roundTo3Decimals(double value) {
     return double.parse(value.toStringAsFixed(3));
   }
 
-  /// Assumption:
-  /// item.co2Reduction = CO2 reduction for ONE unit of this cart item.
-  /// So when weight changes, we scale the per-unit CO2 proportionally.
   double _recalculateUnitCo2({
     required CartItemModel item,
     required double newWeight,
@@ -82,10 +83,13 @@ class _AddToCartPageState extends State<AddToCartPage> {
 
   Future<void> fetchCartItems() async {
     try {
-      setState(() => isLoading = true);
+      if (mounted) {
+        setState(() => isLoading = true);
+      }
 
       final user = supabase.auth.currentUser;
       if (user == null) {
+        if (!mounted) return;
         setState(() {
           cartItems = [];
           isLoading = false;
@@ -104,10 +108,12 @@ class _AddToCartPageState extends State<AddToCartPage> {
           .map((e) => CartItemModel.fromJson(e))
           .toList();
 
+      if (!mounted) return;
       setState(() => cartItems = data);
     } catch (e) {
       _showSnackBar('Failed to fetch cart items: $e');
     } finally {
+      if (!mounted) return;
       setState(() => isLoading = false);
     }
   }
@@ -115,60 +121,76 @@ class _AddToCartPageState extends State<AddToCartPage> {
   Future<void> updateQuantity(CartItemModel item, int newQuantity) async {
     if (newQuantity < 1 || newQuantity > 999) return;
 
-    await supabase
-        .from('cart')
-        .update({'quantity': newQuantity})
-        .eq('cart_id', item.cartId);
+    try {
+      await supabase
+          .from('cart')
+          .update({
+        'quantity': newQuantity,
+        'updated_at': _localNowIso(),
+      })
+          .eq('cart_id', item.cartId);
 
-    setState(() {
-      cartItems = cartItems.map((e) {
-        if (e.cartId == item.cartId) {
-          return e.copyWith(quantity: newQuantity);
-        }
-        return e;
-      }).toList();
-    });
+      if (!mounted) return;
+      setState(() {
+        cartItems = cartItems.map((e) {
+          if (e.cartId == item.cartId) {
+            return e.copyWith(quantity: newQuantity);
+          }
+          return e;
+        }).toList();
+      });
+    } catch (e) {
+      _showSnackBar('Failed to update quantity: $e');
+    }
   }
 
   Future<void> updateWeight(CartItemModel item, double newWeight) async {
     if (newWeight <= 0 || newWeight > 99) return;
 
-    final roundedWeight = double.parse(newWeight.toStringAsFixed(3));
-    final co2PerKg = item.co2Reduction / item.weight;
-    final updatedUnitCo2 = double.parse(
-      (co2PerKg * roundedWeight).toStringAsFixed(3),
-    );
+    try {
+      final roundedWeight = _roundTo3Decimals(newWeight);
+      final updatedUnitCo2 = _recalculateUnitCo2(
+        item: item,
+        newWeight: roundedWeight,
+      );
 
-    await supabase
-        .from('cart')
-        .update({
-      'weight': roundedWeight,
-      'co2_reduction': updatedUnitCo2,
-    })
-        .eq('cart_id', item.cartId);
+      await supabase
+          .from('cart')
+          .update({
+        'weight': roundedWeight,
+        'co2_reduction': updatedUnitCo2,
+        'updated_at': _localNowIso(),
+      })
+          .eq('cart_id', item.cartId);
 
-    setState(() {
-      cartItems = cartItems.map((e) {
-        if (e.cartId == item.cartId) {
-          return e.copyWith(
-            weight: roundedWeight,
-            co2Reduction: updatedUnitCo2,
-          );
-        }
-        return e;
-      }).toList();
-    });
+      if (!mounted) return;
+      setState(() {
+        cartItems = cartItems.map((e) {
+          if (e.cartId == item.cartId) {
+            return e.copyWith(
+              weight: roundedWeight,
+              co2Reduction: updatedUnitCo2,
+            );
+          }
+          return e;
+        }).toList();
+      });
+    } catch (e) {
+      _showSnackBar('Failed to update weight: $e');
+    }
   }
 
   Future<void> toggleSelected(CartItemModel item, bool value) async {
     try {
       await supabase
           .from('cart')
-          .update({'is_selected': value})
+          .update({
+        'is_selected': value,
+        'updated_at': _localNowIso(),
+      })
           .eq('cart_id', item.cartId);
 
       if (!mounted) return;
-
       setState(() {
         cartItems = cartItems.map((e) {
           return e.cartId == item.cartId
@@ -183,15 +205,18 @@ class _AddToCartPageState extends State<AddToCartPage> {
 
   Future<void> toggleSelectAll(bool value) async {
     final ids = cartItems.map((e) => e.cartId).toList();
+    if (ids.isEmpty) return;
 
     try {
       await supabase
           .from('cart')
-          .update({'is_selected': value})
+          .update({
+        'is_selected': value,
+        'updated_at': _localNowIso(),
+      })
           .inFilter('cart_id', ids);
 
       if (!mounted) return;
-
       setState(() {
         cartItems = cartItems.map((e) => e.copyWith(isSelected: value)).toList();
       });
@@ -242,7 +267,6 @@ class _AddToCartPageState extends State<AddToCartPage> {
       await supabase.from('cart').delete().inFilter('cart_id', ids);
 
       if (!mounted) return;
-
       setState(() {
         isEditMode = false;
       });
