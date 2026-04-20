@@ -1,7 +1,9 @@
 import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../utils/app_colors.dart';
 import 'loginpage.dart';
 
@@ -31,6 +33,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
   String profileImageUrl = '';
   double co2Reduction = 0;
+  String accountStatus = 'active';
 
   @override
   void initState() {
@@ -61,15 +64,18 @@ class _ProfilePageState extends State<ProfilePage> {
           .maybeSingle();
 
       if (profile != null) {
-        fullNameController.text = (profile['full_name'] ?? widget.fullName).toString();
+        fullNameController.text =
+            (profile['full_name'] ?? widget.fullName).toString();
         phoneController.text = (profile['phone'] ?? '').toString();
         profileImageUrl = (profile['profile_image_url'] ?? '').toString();
-        co2Reduction = (profile['co2reduction'] ?? 0).toDouble();
+        co2Reduction = ((profile['co2reduction'] ?? 0) as num).toDouble();
+        accountStatus = (profile['status'] ?? 'active').toString();
       } else {
         fullNameController.text = widget.fullName;
         phoneController.text = '';
         profileImageUrl = '';
         co2Reduction = 0;
+        accountStatus = 'active';
       }
 
       if (!mounted) return;
@@ -166,12 +172,363 @@ class _ProfilePageState extends State<ProfilePage> {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Profile updated successfully')),
       );
-
-      setState(() {});
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to update profile: $e')),
+      );
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> changePassword() async {
+    final oldPasswordController = TextEditingController();
+    final newPasswordController = TextEditingController();
+    final confirmPasswordController = TextEditingController();
+
+    final formKey = GlobalKey<FormState>();
+
+    bool obscureOld = true;
+    bool obscureNew = true;
+    bool obscureConfirm = true;
+    bool isSubmitting = false;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (dialogContext, setDialogState) {
+            Future<void> closeDialog() async {
+              FocusManager.instance.primaryFocus?.unfocus();
+              await Future.delayed(const Duration(milliseconds: 80));
+              if (dialogContext.mounted) {
+                Navigator.of(dialogContext).pop();
+              }
+            }
+
+            Future<void> submitChangePassword() async {
+              FocusManager.instance.primaryFocus?.unfocus();
+
+              if (!(formKey.currentState?.validate() ?? false)) return;
+
+              final user = supabase.auth.currentUser;
+              if (user == null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('User not logged in')),
+                );
+                return;
+              }
+
+              final email = user.email;
+              if (email == null || email.trim().isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Email not found for this account'),
+                  ),
+                );
+                return;
+              }
+
+              final oldPassword = oldPasswordController.text.trim();
+              final newPassword = newPasswordController.text.trim();
+
+              if (oldPassword == newPassword) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'New password cannot be the same as old password',
+                    ),
+                  ),
+                );
+                return;
+              }
+
+              try {
+                setDialogState(() {
+                  isSubmitting = true;
+                });
+
+                await supabase.auth.signInWithPassword(
+                  email: email,
+                  password: oldPassword,
+                );
+
+                await supabase.auth.updateUser(
+                  UserAttributes(password: newPassword),
+                );
+
+                if (dialogContext.mounted) {
+                  await closeDialog();
+                }
+
+                await supabase.auth.signOut();
+
+                if (!mounted) return;
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                      'Password changed successfully. Please login again with your new password.',
+                    ),
+                  ),
+                );
+
+                Navigator.pushAndRemoveUntil(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const LoginPage(),
+                  ),
+                      (route) => false,
+                );
+              } on AuthException catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      e.message.toLowerCase().contains('invalid login credentials')
+                          ? 'Old password is incorrect'
+                          : 'Failed to change password: ${e.message}',
+                    ),
+                  ),
+                );
+              } catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Failed to change password: $e'),
+                  ),
+                );
+              } finally {
+                if (dialogContext.mounted) {
+                  setDialogState(() {
+                    isSubmitting = false;
+                  });
+                }
+              }
+            }
+
+            return WillPopScope(
+              onWillPop: () async => !isSubmitting,
+              child: AlertDialog(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                title: const Text('Change Password'),
+                content: Form(
+                  key: formKey,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        TextFormField(
+                          controller: oldPasswordController,
+                          obscureText: obscureOld,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: 'Old Password',
+                            prefixIcon: const Icon(Icons.lock_outline),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                obscureOld
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  obscureOld = !obscureOld;
+                                });
+                              },
+                            ),
+                          ),
+                          validator: (value) {
+                            final text = (value ?? '').trim();
+                            if (text.isEmpty) {
+                              return 'Please enter old password';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: newPasswordController,
+                          obscureText: obscureNew,
+                          textInputAction: TextInputAction.next,
+                          decoration: InputDecoration(
+                            labelText: 'New Password',
+                            prefixIcon: const Icon(Icons.lock_reset_outlined),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                obscureNew
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  obscureNew = !obscureNew;
+                                });
+                              },
+                            ),
+                          ),
+                          validator: (value) {
+                            final text = (value ?? '').trim();
+                            final oldText = oldPasswordController.text.trim();
+
+                            if (text.isEmpty) {
+                              return 'Please enter new password';
+                            }
+                            if (text.length < 6) {
+                              return 'Password must be at least 6 characters';
+                            }
+                            if (text == oldText) {
+                              return 'New password cannot be same as old password';
+                            }
+
+                            final hasUppercase = RegExp(r'[A-Z]').hasMatch(text);
+                            final hasNumber = RegExp(r'[0-9]').hasMatch(text);
+                            final hasSpecial =
+                            RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(text);
+
+                            if (!hasUppercase) {
+                              return 'Must include at least 1 uppercase letter';
+                            }
+                            if (!hasNumber) {
+                              return 'Must include at least 1 number';
+                            }
+                            if (!hasSpecial) {
+                              return 'Must include at least 1 special character';
+                            }
+
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        TextFormField(
+                          controller: confirmPasswordController,
+                          obscureText: obscureConfirm,
+                          textInputAction: TextInputAction.done,
+                          onFieldSubmitted: (_) => submitChangePassword(),
+                          decoration: InputDecoration(
+                            labelText: 'Confirm New Password',
+                            prefixIcon:
+                            const Icon(Icons.verified_user_outlined),
+                            suffixIcon: IconButton(
+                              icon: Icon(
+                                obscureConfirm
+                                    ? Icons.visibility_off
+                                    : Icons.visibility,
+                              ),
+                              onPressed: () {
+                                setDialogState(() {
+                                  obscureConfirm = !obscureConfirm;
+                                });
+                              },
+                            ),
+                          ),
+                          validator: (value) {
+                            final text = (value ?? '').trim();
+                            final newText = newPasswordController.text.trim();
+
+                            if (text.isEmpty) {
+                              return 'Please confirm new password';
+                            }
+                            if (text != newText) {
+                              return 'New passwords do not match';
+                            }
+                            return null;
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: isSubmitting ? null : closeDialog,
+                    child: const Text('Cancel'),
+                  ),
+                  ElevatedButton(
+                    onPressed: isSubmitting ? null : submitChangePassword,
+                    child: isSubmitting
+                        ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                        : const Text('Update'),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+    oldPasswordController.dispose();
+    newPasswordController.dispose();
+    confirmPasswordController.dispose();
+  }
+  Future<void> deactivateAccount() async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (_) {
+        return AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text('Deactivate Account'),
+          content: const Text(
+            'Are you sure you want to deactivate your account?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.redAccent,
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Deactivate'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirm != true) return;
+
+    try {
+      setState(() {
+        isLoading = true;
+      });
+
+      final user = supabase.auth.currentUser;
+      if (user == null) return;
+
+      await supabase.from('profiles').update({
+        'status': 'inactive',
+      }).eq('id', user.id);
+
+      await supabase.auth.signOut();
+
+      if (!mounted) return;
+
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(
+          builder: (_) => const LoginPage(),
+        ),
+            (route) => false,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to deactivate account: $e')),
       );
     } finally {
       if (!mounted) return;
@@ -203,11 +560,11 @@ class _ProfilePageState extends State<ProfilePage> {
     bool enabled = true,
   }) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(color: const Color(0xFFE8EEF3)),
       ),
       child: TextField(
@@ -215,7 +572,7 @@ class _ProfilePageState extends State<ProfilePage> {
         keyboardType: keyboardType,
         enabled: enabled,
         style: const TextStyle(
-          fontSize: 14,
+          fontSize: 13.5,
           fontWeight: FontWeight.w600,
           color: Color(0xFF1E293B),
         ),
@@ -224,11 +581,11 @@ class _ProfilePageState extends State<ProfilePage> {
           icon: Icon(
             icon,
             color: AppColors.primaryGreen,
-            size: 20,
+            size: 18,
           ),
           labelText: label,
           labelStyle: const TextStyle(
-            fontSize: 12,
+            fontSize: 11.5,
             fontWeight: FontWeight.w700,
             color: Color(0xFF94A3B8),
           ),
@@ -245,32 +602,32 @@ class _ProfilePageState extends State<ProfilePage> {
   }) {
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(16),
       child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 15),
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
         decoration: BoxDecoration(
           color: Colors.white,
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: const Color(0xFFE8EEF3)),
         ),
         child: Row(
           children: [
             Container(
-              width: 38,
-              height: 38,
+              width: 34,
+              height: 34,
               decoration: BoxDecoration(
                 color: iconColor.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(19),
+                borderRadius: BorderRadius.circular(17),
               ),
-              child: Icon(icon, color: iconColor, size: 20),
+              child: Icon(icon, color: iconColor, size: 18),
             ),
-            const SizedBox(width: 14),
+            const SizedBox(width: 12),
             Expanded(
               child: Text(
                 title,
                 style: const TextStyle(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: Color(0xFF1E293B),
                 ),
@@ -279,6 +636,7 @@ class _ProfilePageState extends State<ProfilePage> {
             const Icon(
               Icons.chevron_right,
               color: Color(0xFFCBD5E1),
+              size: 20,
             ),
           ],
         ),
@@ -290,18 +648,48 @@ class _ProfilePageState extends State<ProfilePage> {
     return Stack(
       clipBehavior: Clip.none,
       children: [
-        CircleAvatar(
-          radius: 42,
-          backgroundColor: const Color(0xFFE2E8F0),
-          backgroundImage:
-          profileImageUrl.isNotEmpty ? NetworkImage(profileImageUrl) : null,
-          child: profileImageUrl.isEmpty
-              ? const Icon(
-            Icons.person,
-            size: 42,
-            color: Color(0xFF64748B),
-          )
-              : null,
+        Container(
+          width: 88,
+          height: 88,
+          padding: const EdgeInsets.all(3),
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            gradient: const LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Color(0xFF0B5D46),
+                Color(0xFF0F7A5A),
+                Color(0xFF1F9D74),
+              ],
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0xFF0B5D46).withOpacity(0.22),
+                blurRadius: 12,
+                offset: const Offset(0, 6),
+              ),
+            ],
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: const Color(0xFF123C32),
+              image: profileImageUrl.isNotEmpty
+                  ? DecorationImage(
+                image: NetworkImage(profileImageUrl),
+                fit: BoxFit.cover,
+              )
+                  : null,
+            ),
+            child: profileImageUrl.isEmpty
+                ? const Icon(
+              Icons.person,
+              size: 38,
+              color: Color(0xFFD1FAE5),
+            )
+                : null,
+          ),
         ),
         Positioned(
           right: -2,
@@ -309,16 +697,30 @@ class _ProfilePageState extends State<ProfilePage> {
           child: GestureDetector(
             onTap: isLoading ? null : uploadProfileImage,
             child: Container(
-              width: 32,
-              height: 32,
+              width: 30,
+              height: 30,
               decoration: BoxDecoration(
-                color: AppColors.primaryGreen,
                 shape: BoxShape.circle,
-                border: Border.all(color: Colors.white, width: 2.5),
+                gradient: const LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Color(0xFF0F7A5A),
+                    Color(0xFF16916B),
+                  ],
+                ),
+                border: Border.all(color: Colors.white, width: 2),
+                boxShadow: [
+                  BoxShadow(
+                    color: const Color(0xFF0F7A5A).withOpacity(0.25),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
               ),
               child: isLoading
                   ? const Padding(
-                padding: EdgeInsets.all(7),
+                padding: EdgeInsets.all(6),
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   color: Colors.white,
@@ -327,12 +729,129 @@ class _ProfilePageState extends State<ProfilePage> {
                   : const Icon(
                 Icons.camera_alt,
                 color: Colors.white,
-                size: 16,
+                size: 15,
               ),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildCo2SummaryRow() {
+    return Container(
+      width: 300,
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.72),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.white.withOpacity(0.65),
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.03),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: const Color(0xFFE8F8EE),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(
+              Icons.eco_outlined,
+              color: Color(0xFF16A34A),
+              size: 18,
+            ),
+          ),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Total CO₂ Reduction',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: Color(0xFF64748B),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            co2Reduction.toStringAsFixed(1),
+            style: const TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.w800,
+              color: Color(0xFF16A34A),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProfileHeaderCard(String displayName) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Color(0xFF0F4F43),
+            Color(0xFF166756),
+            Color(0xFF2A7C68),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(22),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF0F4F43).withOpacity(0.20),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          _buildProfileAvatar(),
+          const SizedBox(height: 8),
+          Text(
+            displayName,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 17,
+              fontWeight: FontWeight.w800,
+              color: Colors.white,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            widget.email,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              fontSize: 12.5,
+              color: Color(0xFFD6F5E8),
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+          const SizedBox(height: 10),
+          _buildCo2SummaryRow(),
+        ],
+      ),
     );
   }
 
@@ -350,31 +869,31 @@ class _ProfilePageState extends State<ProfilePage> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
               child: Row(
                 children: [
                   InkWell(
                     onTap: () => Navigator.pop(context),
                     borderRadius: BorderRadius.circular(18),
                     child: Container(
-                      width: 40,
-                      height: 40,
+                      width: 38,
+                      height: 38,
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(19),
                       ),
                       child: const Icon(
                         Icons.arrow_back_ios_new,
-                        size: 18,
+                        size: 17,
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   const Expanded(
                     child: Text(
                       'My Profile',
                       style: TextStyle(
-                        fontSize: 22,
+                        fontSize: 20,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF1E293B),
                       ),
@@ -385,104 +904,19 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(18),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [
-                          Color(0xFF0A7A53),
-                          Color(0xFF0F9D7A),
-                        ],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      borderRadius: BorderRadius.circular(24),
-                    ),
-                    child: Column(
-                      children: [
-                        _buildProfileAvatar(),
-                        const SizedBox(height: 14),
-                        Text(
-                          displayName,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            color: Colors.white,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          widget.email,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 13,
-                            color: Color(0xFFD1FAE5),
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        Container(
-                          width: double.infinity,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 14,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.14),
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.18),
-                                  borderRadius: BorderRadius.circular(19),
-                                ),
-                                child: const Icon(
-                                  Icons.eco_outlined,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              const Expanded(
-                                child: Text(
-                                  'Total CO₂ Reduction',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w700,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              Text(
-                                co2Reduction.toStringAsFixed(2),
-                                style: const TextStyle(
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.w800,
-                                  color: Colors.white,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 18),
+                  _buildProfileHeaderCard(displayName),
+                  const SizedBox(height: 14),
                   const Padding(
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
+                    padding: EdgeInsets.only(left: 4, bottom: 6),
                     child: Text(
                       'PERSONAL INFO',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF94A3B8),
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.7,
                       ),
                     ),
                   ),
@@ -497,50 +931,15 @@ class _ProfilePageState extends State<ProfilePage> {
                     icon: Icons.phone_outlined,
                     keyboardType: TextInputType.phone,
                   ),
-                  Container(
-                    margin: const EdgeInsets.only(bottom: 18),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFF1F5F9),
-                      borderRadius: BorderRadius.circular(18),
-                      border: Border.all(color: const Color(0xFFE8EEF3)),
-                    ),
-                    child: TextField(
-                      controller: TextEditingController(text: widget.email),
-                      enabled: false,
-                      style: const TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: Color(0xFF64748B),
-                      ),
-                      decoration: const InputDecoration(
-                        border: InputBorder.none,
-                        icon: Icon(
-                          Icons.email_outlined,
-                          color: Color(0xFF94A3B8),
-                          size: 20,
-                        ),
-                        labelText: 'Email',
-                        labelStyle: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: Color(0xFF94A3B8),
-                        ),
-                      ),
-                    ),
-                  ),
                   const Padding(
-                    padding: EdgeInsets.only(left: 4, bottom: 8),
+                    padding: EdgeInsets.only(left: 4, bottom: 6, top: 2),
                     child: Text(
                       'ACCOUNT',
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: 11.5,
                         fontWeight: FontWeight.w800,
                         color: Color(0xFF94A3B8),
-                        letterSpacing: 0.8,
+                        letterSpacing: 0.7,
                       ),
                     ),
                   ),
@@ -548,66 +947,54 @@ class _ProfilePageState extends State<ProfilePage> {
                     icon: Icons.lock_outline,
                     title: 'Change Password',
                     iconColor: Colors.blue,
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Change Password coming soon'),
-                        ),
-                      );
-                    },
+                    onTap: changePassword,
                   ),
                   _buildSimpleTile(
                     icon: Icons.person_off_outlined,
                     title: 'Deactivate Account',
                     iconColor: Colors.redAccent,
-                    onTap: () {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('Deactivate Account coming soon'),
-                        ),
-                      );
-                    },
+                    onTap: deactivateAccount,
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 6),
                   SizedBox(
                     width: double.infinity,
-                    height: 52,
+                    height: 48,
                     child: ElevatedButton(
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppColors.primaryGreen,
                         foregroundColor: Colors.white,
                         elevation: 0,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(18),
+                          borderRadius: BorderRadius.circular(16),
                         ),
                       ),
                       onPressed: isLoading ? null : saveProfile,
                       child: isLoading
                           ? const SizedBox(
-                        width: 22,
-                        height: 22,
+                        width: 20,
+                        height: 20,
                         child: CircularProgressIndicator(
                           color: Colors.white,
-                          strokeWidth: 2.3,
+                          strokeWidth: 2.2,
                         ),
                       )
                           : const Text(
                         'Save Changes',
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 8),
                   TextButton(
                     onPressed: logOut,
                     child: const Text(
                       'Log Out',
                       style: TextStyle(
                         color: Colors.redAccent,
-                        fontSize: 15,
+                        fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
