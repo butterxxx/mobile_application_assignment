@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+
 import '../utils/app_colors.dart';
 
 class PickupTrackingPage extends StatefulWidget {
@@ -253,6 +254,44 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     return 0;
   }
 
+  String formatStatusTime(dynamic rawDate) {
+    if (rawDate == null) return 'Pending';
+
+    final parsed = DateTime.tryParse(rawDate.toString());
+    if (parsed == null) return 'Pending';
+
+    final local = parsed.toLocal();
+
+    final day = local.day.toString().padLeft(2, '0');
+    final month = local.month.toString().padLeft(2, '0');
+    final year = local.year.toString();
+
+    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
+    final minute = local.minute.toString().padLeft(2, '0');
+    final amPm = local.hour >= 12 ? 'PM' : 'AM';
+
+    return '$day/$month/$year  $hour:$minute $amPm';
+  }
+
+  String getStatusChangedTime(String status) {
+    if (pickup == null) return 'Pending';
+
+    switch (status) {
+      case 'Scheduled':
+        return formatStatusTime(pickup?['created_at']);
+      case 'Assigned':
+        return formatStatusTime(pickup?['assigned_at']);
+      case 'On The Way':
+        return formatStatusTime(pickup?['on_the_way_at']);
+      case 'Arrived':
+        return formatStatusTime(pickup?['arrived_at']);
+      case 'Completed':
+        return formatStatusTime(pickup?['completed_at']);
+      default:
+        return 'Pending';
+    }
+  }
+
   double? get pickupLatitude {
     final value = pickup?['latitude'];
     if (value == null) return null;
@@ -454,7 +493,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                     urlTemplate:
                     'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
                     subdomains: const ['a', 'b', 'c', 'd'],
-                    userAgentPackageName: 'com.example.recycling_assistant_app',
+                    userAgentPackageName:
+                    'com.example.recycling_assistant_app',
                   ),
                   if (routePoints.length >= 2)
                     PolylineLayer(
@@ -483,7 +523,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
-                                      color: Colors.black.withOpacity(0.15),
+                                      color:
+                                      Colors.black.withOpacity(0.15),
                                       blurRadius: rw(8),
                                       offset: Offset(0, rw(3)),
                                     ),
@@ -503,7 +544,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                 ),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
-                                  borderRadius: BorderRadius.circular(rw(10)),
+                                  borderRadius:
+                                  BorderRadius.circular(rw(10)),
                                 ),
                                 child: const Text(
                                   'Pickup',
@@ -522,7 +564,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                           width: rw(90),
                           height: rw(90),
                           child: Transform.rotate(
-                            angle: ((collectorHeading ?? 0) * math.pi / 180),
+                            angle:
+                            ((collectorHeading ?? 0) * math.pi / 180),
                             child: Column(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
@@ -533,8 +576,9 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                 ),
                                 SizedBox(height: rw(4)),
                                 Transform.rotate(
-                                  angle:
-                                  -((collectorHeading ?? 0) * math.pi / 180),
+                                  angle: -((collectorHeading ?? 0) *
+                                      math.pi /
+                                      180),
                                   child: Container(
                                     padding: EdgeInsets.symmetric(
                                       horizontal: rw(8),
@@ -693,7 +737,7 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                     if (index != trackingSteps.length - 1)
                       Container(
                         width: 2,
-                        height: rw(46),
+                        height: rw(54),
                         color: isCompleted
                             ? const Color(0xFFBBF7D0)
                             : const Color(0xFFE5E7EB),
@@ -724,6 +768,17 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                             fontSize: rf(11.5),
                             color: const Color(0xFF94A3B8),
                             fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        SizedBox(height: rw(4)),
+                        Text(
+                          getStatusChangedTime(step['status']!),
+                          style: TextStyle(
+                            fontSize: rf(11),
+                            color: isCompleted
+                                ? const Color(0xFF475569)
+                                : const Color(0xFFCBD5E1),
+                            fontWeight: FontWeight.w700,
                           ),
                         ),
                       ],
@@ -803,6 +858,26 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
               ),
             ),
           ),
+          SizedBox(height: rw(18)),
+          if (distanceKm != null)
+            Row(
+              children: [
+                Icon(
+                  Icons.route_outlined,
+                  size: rw(16),
+                  color: AppColors.primaryGreen,
+                ),
+                SizedBox(width: rw(6)),
+                Text(
+                  '${distanceKm!.toStringAsFixed(2)} km away',
+                  style: TextStyle(
+                    fontSize: rf(12.5),
+                    color: const Color(0xFF475569),
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
         ],
       ),
     );
@@ -824,7 +899,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
             : pickup == null
             ? const Center(child: Text('Pickup not found'))
             : RefreshIndicator(
-          onRefresh: () => fetchTrackingData(showLoader: false, fitMap: true),
+          onRefresh: () =>
+              fetchTrackingData(showLoader: false, fitMap: true),
           child: ListView(
             padding: EdgeInsets.fromLTRB(rw(18), rw(18), rw(18), rw(24)),
             children: [
