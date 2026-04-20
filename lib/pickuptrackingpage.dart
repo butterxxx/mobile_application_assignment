@@ -7,6 +7,7 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:intl/intl.dart';
 
 import '../utils/app_colors.dart';
 
@@ -36,6 +37,7 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
   bool _didFitMapOnce = false;
 
   List<LatLng> routePoints = [];
+  double? routeDurationMinutes;
 
   final List<Map<String, String>> trackingSteps = const [
     {
@@ -206,8 +208,10 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
         return;
       }
 
-      final geometry = routes.first['geometry'] as Map<String, dynamic>?;
+      final firstRoute = routes.first as Map<String, dynamic>;
+      final geometry = firstRoute['geometry'] as Map<String, dynamic>?;
       final coordinates = geometry?['coordinates'] as List<dynamic>?;
+      final durationSeconds = (firstRoute['duration'] as num?)?.toDouble();
 
       if (coordinates == null || coordinates.isEmpty) {
         if (!mounted) return;
@@ -227,6 +231,9 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
       if (!mounted) return;
       setState(() {
         routePoints = points;
+        routeDurationMinutes = durationSeconds == null
+            ? null
+            : (durationSeconds / 60);
       });
     } catch (e) {
       debugPrint('Failed to fetch route polyline: $e');
@@ -234,6 +241,7 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
       if (!mounted) return;
       setState(() {
         routePoints = [];
+        routeDurationMinutes = null;
       });
     }
   }
@@ -260,17 +268,8 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     final parsed = DateTime.tryParse(rawDate.toString());
     if (parsed == null) return 'Pending';
 
-    final local = parsed.toLocal();
-
-    final day = local.day.toString().padLeft(2, '0');
-    final month = local.month.toString().padLeft(2, '0');
-    final year = local.year.toString();
-
-    final hour = local.hour % 12 == 0 ? 12 : local.hour % 12;
-    final minute = local.minute.toString().padLeft(2, '0');
-    final amPm = local.hour >= 12 ? 'PM' : 'AM';
-
-    return '$day/$month/$year  $hour:$minute $amPm';
+    final malaysiaTime = parsed.toUtc().add(const Duration(hours: 8));
+    return DateFormat('yyyy-MM-dd HH:mm:ss').format(malaysiaTime);
   }
 
   String getStatusChangedTime(String status) {
@@ -374,6 +373,27 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     );
   }
 
+  String get etaText {
+    if (pickupStatus == 'Arrived') return 'Arrived';
+    if (pickupStatus == 'Completed') return 'Completed';
+    if (routeDurationMinutes == null) return 'Calculating...';
+
+    final mins = routeDurationMinutes!.ceil();
+
+    if (mins < 60) {
+      return '$mins min away';
+    }
+
+    final hours = mins ~/ 60;
+    final remainingMins = mins % 60;
+
+    if (remainingMins == 0) {
+      return '$hours hr away';
+    }
+
+    return '$hours hr $remainingMins min away';
+  }
+
   void _fitMapToPoints() {
     final points = routePoints.isNotEmpty
         ? routePoints
@@ -410,7 +430,7 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
     _mapController.fitCamera(
       CameraFit.bounds(
         bounds: bounds,
-        padding: const EdgeInsets.all(48),
+        padding: const EdgeInsets.all(36),
       ),
     );
 
@@ -422,13 +442,13 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
       case 'Scheduled':
         return const Color(0xFF64748B);
       case 'Assigned':
-        return const Color(0xFF8B5CF6);
+        return const Color(0xFF0F9D77);
       case 'On The Way':
-        return const Color(0xFF2563EB);
+        return const Color(0xFF0F9D77);
       case 'Arrived':
-        return const Color(0xFF10B981);
+        return const Color(0xFF0F9D77);
       case 'Completed':
-        return const Color(0xFF059669);
+        return const Color(0xFF0B8A63);
       case 'Cancelled':
         return Colors.redAccent;
       default:
@@ -458,21 +478,21 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
       width: double.infinity,
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(rw(24)),
+        borderRadius: BorderRadius.circular(rw(18)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: rw(12),
-            offset: Offset(0, rw(5)),
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: rw(10),
+            offset: Offset(0, rw(4)),
           ),
         ],
       ),
       child: Stack(
         children: [
           ClipRRect(
-            borderRadius: BorderRadius.circular(rw(24)),
+            borderRadius: BorderRadius.circular(rw(18)),
             child: SizedBox(
-              height: rw(300),
+              height: rw(210),
               child: FlutterMap(
                 mapController: _mapController,
                 options: MapOptions(
@@ -501,7 +521,7 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                       polylines: [
                         Polyline(
                           points: routePoints,
-                          strokeWidth: 4,
+                          strokeWidth: rw(3.2),
                           color: AppColors.primaryGreen,
                         ),
                       ],
@@ -511,20 +531,19 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                       if (pickupPoint != null)
                         Marker(
                           point: pickupPoint!,
-                          width: rw(80),
-                          height: rw(80),
+                          width: rw(58),
+                          height: rw(66),
                           child: Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Container(
-                                padding: EdgeInsets.all(rw(6)),
+                                padding: EdgeInsets.all(rw(5)),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   shape: BoxShape.circle,
                                   boxShadow: [
                                     BoxShadow(
-                                      color:
-                                      Colors.black.withOpacity(0.15),
+                                      color: Colors.black.withOpacity(0.12),
                                       blurRadius: rw(8),
                                       offset: Offset(0, rw(3)),
                                     ),
@@ -533,25 +552,33 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                                 child: Icon(
                                   Icons.location_on,
                                   color: Colors.redAccent,
-                                  size: rw(30),
+                                  size: rw(22),
                                 ),
                               ),
-                              SizedBox(height: rw(4)),
+                              SizedBox(height: rw(3)),
                               Container(
                                 padding: EdgeInsets.symmetric(
-                                  horizontal: rw(8),
-                                  vertical: rw(4),
+                                  horizontal: rw(7),
+                                  vertical: rw(3),
                                 ),
                                 decoration: BoxDecoration(
                                   color: Colors.white,
                                   borderRadius:
-                                  BorderRadius.circular(rw(10)),
+                                  BorderRadius.circular(rw(9)),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.black.withOpacity(0.05),
+                                      blurRadius: rw(4),
+                                      offset: Offset(0, rw(1)),
+                                    ),
+                                  ],
                                 ),
-                                child: const Text(
+                                child: Text(
                                   'Pickup',
                                   style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
+                                    fontSize: rw(8.8),
+                                    fontWeight: FontWeight.w800,
+                                    color: const Color(0xFF111827),
                                   ),
                                 ),
                               ),
@@ -561,44 +588,14 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                       if (collectorPoint != null)
                         Marker(
                           point: collectorPoint!,
-                          width: rw(90),
-                          height: rw(90),
+                          width: rw(28),
+                          height: rw(28),
                           child: Transform.rotate(
-                            angle:
-                            ((collectorHeading ?? 0) * math.pi / 180),
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.navigation,
-                                  color: AppColors.primaryGreen,
-                                  size: rw(34),
-                                ),
-                                SizedBox(height: rw(4)),
-                                Transform.rotate(
-                                  angle: -((collectorHeading ?? 0) *
-                                      math.pi /
-                                      180),
-                                  child: Container(
-                                    padding: EdgeInsets.symmetric(
-                                      horizontal: rw(8),
-                                      vertical: rw(4),
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: Colors.white,
-                                      borderRadius:
-                                      BorderRadius.circular(rw(10)),
-                                    ),
-                                    child: const Text(
-                                      'Collector',
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        fontWeight: FontWeight.w700,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
+                            angle: ((collectorHeading ?? 0) * math.pi / 180),
+                            child: Icon(
+                              Icons.local_shipping_rounded,
+                              color: AppColors.primaryGreen,
+                              size: rw(24),
                             ),
                           ),
                         ),
@@ -609,21 +606,28 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
             ),
           ),
           Positioned(
-            top: rw(14),
-            right: rw(14),
+            top: rw(10),
+            right: rw(10),
             child: Container(
               padding: EdgeInsets.symmetric(
-                horizontal: rw(10),
-                vertical: rw(6),
+                horizontal: rw(8),
+                vertical: rw(5),
               ),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.92),
-                borderRadius: BorderRadius.circular(rw(12)),
+                color: Colors.white.withOpacity(0.95),
+                borderRadius: BorderRadius.circular(rw(10)),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.05),
+                    blurRadius: rw(6),
+                    offset: Offset(0, rw(2)),
+                  ),
+                ],
               ),
               child: Text(
                 pickupStatus,
                 style: TextStyle(
-                  fontSize: 11 * scale,
+                  fontSize: rw(9.5),
                   fontWeight: FontWeight.w800,
                   color: statusColor,
                 ),
@@ -644,15 +648,15 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
 
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(rw(18)),
+      padding: EdgeInsets.all(rw(14)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(rw(28)),
+        borderRadius: BorderRadius.circular(rw(20)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
-            blurRadius: rw(12),
-            offset: Offset(0, rw(5)),
+            color: Colors.black.withOpacity(0.04),
+            blurRadius: rw(10),
+            offset: Offset(0, rw(4)),
           ),
         ],
       ),
@@ -661,19 +665,20 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
           Row(
             children: [
               CircleAvatar(
-                radius: rw(28),
+                radius: rw(22),
                 backgroundColor: const Color(0xFFE5E7EB),
-                backgroundImage:
-                profileImageUrl.isNotEmpty ? NetworkImage(profileImageUrl) : null,
+                backgroundImage: profileImageUrl.isNotEmpty
+                    ? NetworkImage(profileImageUrl)
+                    : null,
                 child: profileImageUrl.isEmpty
                     ? Icon(
                   Icons.person,
-                  size: rw(30),
+                  size: rw(22),
                   color: const Color(0xFF6B7280),
                 )
                     : null,
               ),
-              SizedBox(width: rw(14)),
+              SizedBox(width: rw(10)),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -681,17 +686,17 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
                     Text(
                       collectorName,
                       style: TextStyle(
-                        fontSize: rf(16),
+                        fontSize: rf(14),
                         fontWeight: FontWeight.w800,
                         color: const Color(0xFF1F2937),
                       ),
                     ),
-                    SizedBox(height: rw(6)),
+                    SizedBox(height: rw(3)),
                     Text(
                       collectorRoleText,
                       style: TextStyle(
-                        fontSize: rf(13),
-                        color: const Color(0xFF94A3B8),
+                        fontSize: rf(11.2),
+                        color: const Color(0xFF7B8794),
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -700,184 +705,283 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
               ),
             ],
           ),
-          SizedBox(height: rw(20)),
-          ...List.generate(trackingSteps.length, (index) {
-            final step = trackingSteps[index];
-            final isCompleted = index <= currentStageIndex;
-            final isCurrent = index == currentStageIndex;
+          SizedBox(height: rw(14)),
+          Builder(
+            builder: (_) {
+              final double itemHeight = rw(92);
+              final double dotSize = rw(25);
+              final double lineWidth = rw(3);
+              final double dotTop = rw(12);
+              final double lineLeft = rw(13);
 
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Column(
+              final double totalHeight = itemHeight * trackingSteps.length;
+              final double greenEnd =
+                  (currentStageIndex * itemHeight) + dotTop + (dotSize / 2);
+
+              return SizedBox(
+                height: totalHeight,
+                child: Stack(
                   children: [
-                    Container(
-                      width: rw(14),
-                      height: rw(14),
-                      decoration: BoxDecoration(
-                        color: isCompleted
-                            ? AppColors.primaryGreen
-                            : const Color(0xFFE5E7EB),
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: isCompleted
-                              ? AppColors.primaryGreen
-                              : const Color(0xFFCBD5E1),
-                          width: 2,
-                        ),
+                    Positioned(
+                      left: lineLeft,
+                      top: dotTop + (dotSize / 2),
+                      bottom: dotTop + (dotSize / 2),
+                      child: Container(
+                        width: lineWidth,
+                        color: const Color(0xFFE2E8F0),
                       ),
-                      child: isCurrent
-                          ? Icon(
-                        Icons.local_shipping,
-                        size: rw(8),
-                        color: Colors.white,
-                      )
-                          : null,
                     ),
-                    if (index != trackingSteps.length - 1)
-                      Container(
-                        width: 2,
-                        height: rw(54),
-                        color: isCompleted
-                            ? const Color(0xFFBBF7D0)
-                            : const Color(0xFFE5E7EB),
+                    Positioned(
+                      left: lineLeft,
+                      top: dotTop + (dotSize / 2),
+                      height: greenEnd - (dotTop + (dotSize / 2)),
+                      child: Container(
+                        width: lineWidth,
+                        color: AppColors.primaryGreen,
                       ),
+                    ),
+                    ...List.generate(trackingSteps.length, (index) {
+                      final step = trackingSteps[index];
+                      final isCompleted = index <= currentStageIndex;
+                      final isCurrent = index == currentStageIndex;
+
+                      return Positioned(
+                        top: itemHeight * index,
+                        left: 0,
+                        right: 0,
+                        child: SizedBox(
+                          height: itemHeight,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                width: rw(28),
+                                child: Stack(
+                                  children: [
+                                    Positioned(
+                                      top: dotTop,
+                                      left: rw(1),
+                                      child: Container(
+                                        width: dotSize,
+                                        height: dotSize,
+                                        decoration: BoxDecoration(
+                                          color: isCompleted
+                                              ? AppColors.primaryGreen
+                                              : Colors.white,
+                                          shape: BoxShape.circle,
+                                          border: Border.all(
+                                            color: isCompleted
+                                                ? AppColors.primaryGreen
+                                                : const Color(0xFFCBD5E1),
+                                            width: 2.2,
+                                          ),
+                                          boxShadow: isCompleted
+                                              ? [
+                                            BoxShadow(
+                                              color: AppColors.primaryGreen
+                                                  .withOpacity(0.20),
+                                              blurRadius: rw(6),
+                                              offset: Offset(0, rw(1)),
+                                            ),
+                                          ]
+                                              : null,
+                                        ),
+                                        child: isCurrent
+                                            ? Icon(
+                                          Icons.directions_car_rounded,
+                                          size: rw(10),
+                                          color: Colors.white,
+                                        )
+                                            : null,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              SizedBox(width: rw(10)),
+                              Expanded(
+                                child: Container(
+                                  padding: EdgeInsets.symmetric(
+                                    horizontal: rw(10),
+                                    vertical: rw(8),
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isCurrent
+                                        ? const Color(0xFFF1FBF6)
+                                        : Colors.transparent,
+                                    borderRadius: BorderRadius.circular(rw(14)),
+                                    border: isCurrent
+                                        ? Border.all(
+                                      color:
+                                      AppColors.primaryGreen.withOpacity(0.12),
+                                      width: 1,
+                                    )
+                                        : null,
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        step['title']!,
+                                        style: TextStyle(
+                                          fontSize: rf(13),
+                                          fontWeight: FontWeight.w800,
+                                          color: isCompleted
+                                              ? const Color(0xFF1F2937)
+                                              : const Color(0xFF9AA5B1),
+                                        ),
+                                      ),
+                                      SizedBox(height: rw(2)),
+                                      Text(
+                                        step['subtitle']!,
+                                        style: TextStyle(
+                                          fontSize: rf(10.6),
+                                          color: isCompleted
+                                              ? const Color(0xFF7B8794)
+                                              : const Color(0xFFB8C2CC),
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      SizedBox(height: rw(2)),
+                                      Text(
+                                        getStatusChangedTime(step['status']!),
+                                        style: TextStyle(
+                                          fontSize: rf(10.2),
+                                          color: isCompleted
+                                              ? const Color(0xFF475569)
+                                              : const Color(0xFFCBD5E1),
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }),
                   ],
                 ),
-                SizedBox(width: rw(14)),
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(bottom: rw(16)),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          step['title']!,
-                          style: TextStyle(
-                            fontSize: rf(14),
-                            fontWeight: FontWeight.w800,
-                            color: isCompleted
-                                ? const Color(0xFF1F2937)
-                                : const Color(0xFF94A3B8),
-                          ),
-                        ),
-                        SizedBox(height: rw(4)),
-                        Text(
-                          step['subtitle']!,
-                          style: TextStyle(
-                            fontSize: rf(11.5),
-                            color: const Color(0xFF94A3B8),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        SizedBox(height: rw(4)),
-                        Text(
-                          getStatusChangedTime(step['status']!),
-                          style: TextStyle(
-                            fontSize: rf(11),
-                            color: isCompleted
-                                ? const Color(0xFF475569)
-                                : const Color(0xFFCBD5E1),
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            );
-          }),
-          Divider(height: rw(28)),
+              );
+            },
+          ),
+          SizedBox(height: rw(4)),
+          Divider(height: rw(18), thickness: 0.8),
+          SizedBox(height: rw(2)),
           Row(
             children: [
               Expanded(
                 child: Text(
                   'PICKUP ID',
                   style: TextStyle(
-                    fontSize: rf(10.5),
+                    fontSize: rf(9),
                     color: const Color(0xFF94A3B8),
                     fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
                   ),
                 ),
               ),
               Container(
                 padding: EdgeInsets.symmetric(
-                  horizontal: rw(12),
-                  vertical: rw(6),
+                  horizontal: rw(9),
+                  vertical: rw(5),
                 ),
                 decoration: BoxDecoration(
                   color: const Color(0xFFECFDF5),
-                  borderRadius: BorderRadius.circular(rw(12)),
+                  borderRadius: BorderRadius.circular(rw(10)),
                 ),
                 child: Text(
                   pickupStatus,
                   style: TextStyle(
-                    fontSize: rf(11),
+                    fontSize: rf(9.5),
                     color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ),
             ],
           ),
-          SizedBox(height: rw(8)),
+          SizedBox(height: rw(6)),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
               '#PCK-${pickup?['id'] ?? ''}',
               style: TextStyle(
-                fontSize: rf(22),
+                fontSize: rf(17),
                 fontWeight: FontWeight.w800,
                 color: const Color(0xFF111827),
               ),
             ),
           ),
-          SizedBox(height: rw(18)),
+          SizedBox(height: rw(14)),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
               'PICKUP ADDRESS',
               style: TextStyle(
-                fontSize: rf(10.5),
+                fontSize: rf(9),
                 color: const Color(0xFF94A3B8),
                 fontWeight: FontWeight.w800,
+                letterSpacing: 0.4,
               ),
             ),
           ),
-          SizedBox(height: rw(8)),
+          SizedBox(height: rw(6)),
           Align(
             alignment: Alignment.centerLeft,
             child: Text(
               (pickup?['address'] ?? '').toString(),
               style: TextStyle(
-                fontSize: rf(15),
+                fontSize: rf(11.5),
                 height: 1.35,
                 color: const Color(0xFF374151),
                 fontWeight: FontWeight.w700,
               ),
             ),
           ),
-          SizedBox(height: rw(18)),
-          if (distanceKm != null)
+          if (distanceKm != null || routeDurationMinutes != null) ...[
+            SizedBox(height: rw(12)),
             Row(
               children: [
-                Icon(
-                  Icons.route_outlined,
-                  size: rw(16),
-                  color: AppColors.primaryGreen,
-                ),
-                SizedBox(width: rw(6)),
-                Text(
-                  '${distanceKm!.toStringAsFixed(2)} km away',
-                  style: TextStyle(
-                    fontSize: rf(12.5),
-                    color: const Color(0xFF475569),
-                    fontWeight: FontWeight.w700,
+                if (distanceKm != null) ...[
+                  Icon(
+                    Icons.route_outlined,
+                    size: rw(13),
+                    color: AppColors.primaryGreen,
                   ),
-                ),
+                  SizedBox(width: rw(5)),
+                  Text(
+                    '${distanceKm!.toStringAsFixed(2)} km away',
+                    style: TextStyle(
+                      fontSize: rf(10.6),
+                      color: const Color(0xFF475569),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
+                if (distanceKm != null && routeDurationMinutes != null)
+                  SizedBox(width: rw(10)),
+                if (routeDurationMinutes != null) ...[
+                  Icon(
+                    Icons.access_time_rounded,
+                    size: rw(13),
+                    color: AppColors.primaryGreen,
+                  ),
+                  SizedBox(width: rw(5)),
+                  Text(
+                    etaText,
+                    style: TextStyle(
+                      fontSize: rf(10.6),
+                      color: const Color(0xFF475569),
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ],
               ],
             ),
+          ],
         ],
       ),
     );
@@ -886,13 +990,13 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
   @override
   Widget build(BuildContext context) {
     final screenWidth = MediaQuery.of(context).size.width;
-    final scale = (screenWidth / 390).clamp(0.82, 1.0);
+    final scale = (screenWidth / 390).clamp(0.74, 0.92);
 
     double rw(double v) => v * scale;
     double rf(double v) => v * scale;
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF8FAF9),
+      backgroundColor: const Color(0xFFF6F8F7),
       body: SafeArea(
         child: isLoading
             ? const Center(child: CircularProgressIndicator())
@@ -902,40 +1006,55 @@ class _PickupTrackingPageState extends State<PickupTrackingPage> {
           onRefresh: () =>
               fetchTrackingData(showLoader: false, fitMap: true),
           child: ListView(
-            padding: EdgeInsets.fromLTRB(rw(18), rw(18), rw(18), rw(24)),
+            padding: EdgeInsets.fromLTRB(
+              rw(14),
+              rw(12),
+              rw(14),
+              rw(18),
+            ),
             children: [
               Row(
                 children: [
                   InkWell(
                     onTap: () => Navigator.pop(context),
+                    borderRadius: BorderRadius.circular(rw(16)),
                     child: Container(
-                      width: rw(40),
-                      height: rw(40),
+                      width: rw(34),
+                      height: rw(34),
                       decoration: BoxDecoration(
                         color: Colors.white,
-                        borderRadius: BorderRadius.circular(rw(20)),
+                        borderRadius: BorderRadius.circular(rw(16)),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.03),
+                            blurRadius: rw(6),
+                            offset: Offset(0, rw(2)),
+                          ),
+                        ],
                       ),
                       child: Icon(
                         Icons.arrow_back_ios_new,
-                        size: rw(18),
+                        size: rw(14),
+                        color: const Color(0xFF111827),
                       ),
                     ),
                   ),
-                  SizedBox(width: rw(12)),
+                  SizedBox(width: rw(10)),
                   Expanded(
                     child: Text(
                       'Pickup Tracking',
                       style: TextStyle(
-                        fontSize: rf(22),
+                        fontSize: rf(18),
                         fontWeight: FontWeight.w800,
+                        color: const Color(0xFF111827),
                       ),
                     ),
                   ),
                 ],
               ),
-              SizedBox(height: rw(18)),
+              SizedBox(height: rw(14)),
               buildMapSection(scale),
-              SizedBox(height: rw(18)),
+              SizedBox(height: rw(14)),
               buildCollectorCard(scale),
             ],
           ),

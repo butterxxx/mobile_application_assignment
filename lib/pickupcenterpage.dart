@@ -9,6 +9,7 @@ import '../utils/app_colors.dart';
 import '../widgets/common_bottom_nav_bar.dart';
 import 'nearby_recycle_map_page.dart';
 import 'activityhistorypage.dart';
+import 'scanrecyclepage.dart';
 
 class PickupCenterPage extends StatefulWidget {
   const PickupCenterPage({super.key});
@@ -165,7 +166,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const ActivityHistoryPage(),
+        builder: (_) => const PickupHistoryPage(),
       ),
     );
     await fetchPageData();
@@ -182,6 +183,18 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
     );
     await fetchPageData();
   }
+
+  Future<void> openScanRecyclePage() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => const ScanRecyclePage(),
+      ),
+    );
+    await fetchPageData();
+  }
+
+
 
   String get cartCountText {
     if (cartItemCount == 1) return '1 item';
@@ -827,7 +840,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
               currentTab: BottomNavType.pickups,
               onHomeTap: openHomePage,
               onStationsTap: openStationsPage,
-              onScanTap: openCartPage,
+              onScanTap: openScanRecyclePage,
               onPickupsTap: () {},
               onHistoryTap: openHistoryPage,
             ),

@@ -40,13 +40,19 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
   double? currentHeading;
   double? currentSpeed;
 
-  String selectedStatus = 'Assigned';
-
   int? get pickupId {
     final id = selectedPickup?['id'];
     if (id is int) return id;
     if (id is num) return id.toInt();
     return null;
+  }
+
+  String getMalaysiaNowForDatabase() {
+    return DateTime.now().toIso8601String();
+  }
+
+  String getUtcNowForDatabase() {
+    return DateTime.timestamp().toIso8601String();
   }
 
   @override
@@ -74,6 +80,12 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
       default:
         return [];
     }
+  }
+
+  String? getNextStatusLabel(String currentStatus) {
+    final nextStatuses = getAllowedNextStatuses(currentStatus);
+    if (nextStatuses.isEmpty) return null;
+    return nextStatuses.first;
   }
 
   Future<void> initializePage() async {
@@ -175,15 +187,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         newSelected ??= pickups.first;
       }
 
-      final currentStatus =
-      (newSelected?['status'] ?? 'Assigned').toString();
-      final nextStatuses = getAllowedNextStatuses(currentStatus);
-
       setState(() {
         assignedPickups = pickups;
         selectedPickup = newSelected;
-        selectedStatus =
-        nextStatuses.isNotEmpty ? nextStatuses.first : currentStatus;
       });
     } catch (e) {
       debugPrint('Load assigned pickups failed: $e');
@@ -222,7 +228,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
           .update({
         'collector_user_id': user.id,
         'status': 'Assigned',
-        'assigned_at': DateTime.now().toIso8601String(),
+        'assigned_at': getUtcNowForDatabase(),
       })
           .eq('id', availablePickup['id'])
           .isFilter('collector_user_id', null)
@@ -245,14 +251,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
 
       await loadAssignedPickups();
 
-      final assignedMap = Map<String, dynamic>.from(assigned);
-      final currentStatus = (assignedMap['status'] ?? 'Assigned').toString();
-      final nextStatuses = getAllowedNextStatuses(currentStatus);
-
       setState(() {
-        selectedPickup = assignedMap;
-        selectedStatus =
-        nextStatuses.isNotEmpty ? nextStatuses.first : currentStatus;
+        selectedPickup = Map<String, dynamic>.from(assigned);
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -293,14 +293,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         return;
       }
 
-      final refreshedMap = Map<String, dynamic>.from(refreshed);
-      final currentStatus = (refreshedMap['status'] ?? 'Assigned').toString();
-      final nextStatuses = getAllowedNextStatuses(currentStatus);
-
       setState(() {
-        selectedPickup = refreshedMap;
-        selectedStatus =
-        nextStatuses.isNotEmpty ? nextStatuses.first : currentStatus;
+        selectedPickup = Map<String, dynamic>.from(refreshed);
       });
 
       await loadAssignedPickups();
@@ -394,7 +388,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         'longitude': position.longitude,
         'heading': position.heading,
         'speed': position.speed,
-        'updated_at': DateTime.now().toIso8601String(),
+        'updated_at': getUtcNowForDatabase(),
       },
       onConflict: 'pickup_id',
     );
@@ -482,7 +476,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
         'status': newStatus,
       };
 
-      final now = DateTime.now().toIso8601String();
+      final now = getUtcNowForDatabase();
 
       if (newStatus == 'On The Way') {
         updateData['on_the_way_at'] = now;
@@ -513,8 +507,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
             .eq('id', pickupId!);
 
         final userId = pickupData['user_id'];
-        final pickupCo2 = ((pickupData['total_co2_reduction'] ?? 0) as num)
-            .toDouble();
+        final pickupCo2 =
+        ((pickupData['total_co2_reduction'] ?? 0) as num).toDouble();
 
         if (userId != null && pickupCo2 > 0) {
           await supabase.rpc(
@@ -639,12 +633,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
   }
 
   void selectPickup(Map<String, dynamic> pickup) async {
-    final currentStatus = (pickup['status'] ?? 'Assigned').toString();
-    final nextStatuses = getAllowedNextStatuses(currentStatus);
-
     setState(() {
       selectedPickup = pickup;
-      selectedStatus = nextStatuses.isNotEmpty ? nextStatuses.first : currentStatus;
       isTracking = false;
     });
 
@@ -1080,8 +1070,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
-    final currentStatus = (selectedPickup?['status'] ?? selectedStatus).toString();
-    final allowedStatuses = getAllowedNextStatuses(currentStatus);
+    final currentStatus = (selectedPickup?['status'] ?? 'Assigned').toString();
+    final nextStatus = getNextStatusLabel(currentStatus);
 
     return Container(
       width: double.infinity,
@@ -1160,7 +1150,7 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
             ],
           ),
           SizedBox(height: rw(12)),
-          if (allowedStatuses.isEmpty)
+          if (nextStatus == null)
             Container(
               width: double.infinity,
               padding: EdgeInsets.symmetric(
@@ -1184,40 +1174,37 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
               ),
             )
           else
-            DropdownButtonFormField<String>(
-              value: allowedStatuses.contains(selectedStatus)
-                  ? selectedStatus
-                  : allowedStatuses.first,
-              isDense: true,
-              decoration: InputDecoration(
-                labelText: 'Update Status',
-                labelStyle: TextStyle(fontSize: rf(12)),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(rw(14)),
-                ),
-                contentPadding: EdgeInsets.symmetric(
-                  horizontal: rw(12),
-                  vertical: rw(12),
-                ),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                horizontal: rw(12),
+                vertical: rw(12),
               ),
-              items: allowedStatuses.map((status) {
-                return DropdownMenuItem(
-                  value: status,
-                  child: Text(
-                    status,
-                    style: TextStyle(fontSize: rf(12)),
+              decoration: BoxDecoration(
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+                borderRadius: BorderRadius.circular(rw(14)),
+                color: const Color(0xFFF8FAFC),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.flag_outlined,
+                    size: rw(16),
+                    color: AppColors.primaryGreen,
                   ),
-                );
-              }).toList(),
-              onChanged: isUpdatingStatus
-                  ? null
-                  : (value) {
-                if (value != null) {
-                  setState(() {
-                    selectedStatus = value;
-                  });
-                }
-              },
+                  SizedBox(width: rw(8)),
+                  Expanded(
+                    child: Text(
+                      'Next Status: $nextStatus',
+                      style: TextStyle(
+                        fontSize: rf(12),
+                        color: const Color(0xFF334155),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           SizedBox(height: rw(12)),
           SizedBox(
@@ -1231,9 +1218,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
                   borderRadius: BorderRadius.circular(rw(16)),
                 ),
               ),
-              onPressed: (isUpdatingStatus || allowedStatuses.isEmpty)
+              onPressed: (isUpdatingStatus || nextStatus == null)
                   ? null
-                  : () => updatePickupStatus(selectedStatus),
+                  : () => updatePickupStatus(nextStatus),
               icon: isUpdatingStatus
                   ? SizedBox(
                 width: rw(16),
@@ -1245,7 +1232,9 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
               )
                   : Icon(Icons.sync_alt, size: rw(16)),
               label: Text(
-                isUpdatingStatus ? 'Updating...' : 'Save Status',
+                isUpdatingStatus
+                    ? 'Updating...'
+                    : 'Update to ${nextStatus ?? currentStatus}',
                 style: TextStyle(
                   fontWeight: FontWeight.w700,
                   fontSize: rf(12.5),
