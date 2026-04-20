@@ -6,9 +6,15 @@ import '../../utils/app_colors.dart';
 class CartItemCard extends StatefulWidget {
   final CartItemModel item;
   final bool isEditMode;
+
   final ValueChanged<bool> onToggleSelected;
+
+  final VoidCallback onImageTap;
+
   final VoidCallback onDecreaseQuantity;
   final VoidCallback onIncreaseQuantity;
+  final ValueChanged<int> onSubmittedQuantity;
+
   final VoidCallback onDecreaseWeight;
   final VoidCallback onIncreaseWeight;
   final ValueChanged<double> onSubmittedWeight;
@@ -18,8 +24,10 @@ class CartItemCard extends StatefulWidget {
     required this.item,
     required this.isEditMode,
     required this.onToggleSelected,
+    required this.onImageTap,
     required this.onDecreaseQuantity,
     required this.onIncreaseQuantity,
+    required this.onSubmittedQuantity,
     required this.onDecreaseWeight,
     required this.onIncreaseWeight,
     required this.onSubmittedWeight,
@@ -31,25 +39,36 @@ class CartItemCard extends StatefulWidget {
 
 class _CartItemCardState extends State<CartItemCard> {
   late final TextEditingController _weightController;
+  late final TextEditingController _quantityController;
 
   @override
   void initState() {
     super.initState();
-    _weightController =
-        TextEditingController(text: widget.item.weight.toStringAsFixed(1));
+    _weightController = TextEditingController(
+      text: widget.item.weight.toStringAsFixed(3),
+    );
+    _quantityController = TextEditingController(
+      text: widget.item.quantity.toString(),
+    );
   }
 
   @override
   void didUpdateWidget(covariant CartItemCard oldWidget) {
     super.didUpdateWidget(oldWidget);
+
     if (oldWidget.item.weight != widget.item.weight) {
-      _weightController.text = widget.item.weight.toStringAsFixed(1);
+      _weightController.text = widget.item.weight.toStringAsFixed(3);
+    }
+
+    if (oldWidget.item.quantity != widget.item.quantity) {
+      _quantityController.text = widget.item.quantity.toString();
     }
   }
 
   @override
   void dispose() {
     _weightController.dispose();
+    _quantityController.dispose();
     super.dispose();
   }
 
@@ -84,27 +103,51 @@ class _CartItemCardState extends State<CartItemCard> {
     required VoidCallback onTap,
   }) {
     return GestureDetector(
-      onTap: onTap,
+      onTap: widget.isEditMode ? null : onTap,
       behavior: HitTestBehavior.opaque,
-      child: Container(
-        width: 26,
-        height: 26,
-        decoration: BoxDecoration(
-          color: AppColors.iconBgLightGreen,
-          borderRadius: BorderRadius.circular(13),
-        ),
-        child: Icon(
-          icon,
-          size: 16,
-          color: AppColors.primaryGreen,
+      child: Opacity(
+        opacity: widget.isEditMode ? 0.45 : 1,
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            color: AppColors.iconBgLightGreen,
+            borderRadius: BorderRadius.circular(13),
+          ),
+          child: Icon(
+            icon,
+            size: 16,
+            color: AppColors.primaryGreen,
+          ),
         ),
       ),
     );
   }
 
+  void _submitQuantity(String value) {
+    final parsed = int.tryParse(value.trim());
+
+    if (parsed != null && parsed >= 1 && parsed <= 999) {
+      widget.onSubmittedQuantity(parsed);
+    } else {
+      _quantityController.text = widget.item.quantity.toString();
+    }
+  }
+
+  void _submitWeight(String value) {
+    final parsed = double.tryParse(value.trim());
+
+    if (parsed != null && parsed > 0 && parsed <= 99) {
+      widget.onSubmittedWeight(parsed);
+    } else {
+      _weightController.text = widget.item.weight.toStringAsFixed(3);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final totalCo2 = item.co2Reduction * item.quantity;
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -143,33 +186,39 @@ class _CartItemCardState extends State<CartItemCard> {
             ),
           ),
           const SizedBox(width: 10),
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: AppColors.imageCardBg,
-              borderRadius: BorderRadius.circular(14),
-            ),
-            clipBehavior: Clip.antiAlias,
-            child: item.imageUrl != null && item.imageUrl!.isNotEmpty
-                ? Image.network(
-              item.imageUrl!,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) {
-                return Icon(
-                  _getItemIcon(item.category),
-                  color: _getItemIconColor(item.category),
-                  size: 28,
-                );
-              },
-            )
-                : Icon(
-              _getItemIcon(item.category),
-              color: _getItemIconColor(item.category),
-              size: 28,
+
+          GestureDetector(
+            onTap: widget.onImageTap,
+            child: Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                color: AppColors.imageCardBg,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              clipBehavior: Clip.antiAlias,
+              child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                  ? Image.network(
+                item.imageUrl!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, __, ___) {
+                  return Icon(
+                    _getItemIcon(item.category),
+                    color: _getItemIconColor(item.category),
+                    size: 28,
+                  );
+                },
+              )
+                  : Icon(
+                _getItemIcon(item.category),
+                color: _getItemIconColor(item.category),
+                size: 28,
+              ),
             ),
           ),
+
           const SizedBox(width: 8),
+
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -199,11 +248,32 @@ class _CartItemCardState extends State<CartItemCard> {
                           onTap: widget.onDecreaseQuantity,
                         ),
                         const SizedBox(width: 4),
-                        Text(
-                          '${item.quantity}',
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
+                        SizedBox(
+                          width: 42,
+                          child: TextField(
+                            controller: _quantityController,
+                            enabled: !widget.isEditMode,
+                            keyboardType: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(3),
+                            ],
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w800,
+                              color: AppColors.textDark,
+                            ),
+                            decoration: const InputDecoration(
+                              isDense: true,
+                              border: InputBorder.none,
+                              contentPadding: EdgeInsets.zero,
+                            ),
+                            onSubmitted: _submitQuantity,
+                            onEditingComplete: () {
+                              _submitQuantity(_quantityController.text);
+                              FocusScope.of(context).unfocus();
+                            },
                           ),
                         ),
                         const SizedBox(width: 4),
@@ -244,15 +314,16 @@ class _CartItemCardState extends State<CartItemCard> {
                     ),
                     const SizedBox(width: 6),
                     SizedBox(
-                      width: 40,
+                      width: 52,
                       child: TextField(
                         controller: _weightController,
                         enabled: !widget.isEditMode,
-                        keyboardType:
-                        const TextInputType.numberWithOptions(decimal: true),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
                         inputFormatters: [
                           FilteringTextInputFormatter.allow(
-                            RegExp(r'^\d*\.?\d{0,2}'),
+                            RegExp(r'^\d{0,2}(\.\d{0,3})?$'),
                           ),
                         ],
                         textAlign: TextAlign.center,
@@ -266,14 +337,10 @@ class _CartItemCardState extends State<CartItemCard> {
                           border: InputBorder.none,
                           contentPadding: EdgeInsets.zero,
                         ),
-                        onSubmitted: (value) {
-                          final parsed = double.tryParse(value);
-                          if (parsed != null) {
-                            widget.onSubmittedWeight(parsed);
-                          } else {
-                            _weightController.text =
-                                widget.item.weight.toStringAsFixed(1);
-                          }
+                        onSubmitted: _submitWeight,
+                        onEditingComplete: () {
+                          _submitWeight(_weightController.text);
+                          FocusScope.of(context).unfocus();
                         },
                       ),
                     ),
@@ -295,7 +362,7 @@ class _CartItemCardState extends State<CartItemCard> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '+${(widget.item.co2Reduction * widget.item.quantity).toStringAsFixed(2)} CO₂',
+                  '+${totalCo2.toStringAsFixed(2)} CO₂',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppColors.primaryGreen,

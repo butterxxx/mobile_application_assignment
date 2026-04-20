@@ -36,6 +36,10 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
   bool _modelReady = false;
   bool _isCapturing = false;
   bool _isAddingToCart = false;
+  double _minAvailableZoom = 1.0;
+  double _maxAvailableZoom = 1.0;
+  double _currentZoomLevel = 1.0;
+  double _baseZoomLevel = 1.0;
 
   final DraggableScrollableController _sheetController =
   DraggableScrollableController();
@@ -136,6 +140,14 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
       );
 
       _initializeControllerFuture = _cameraController!.initialize();
+      await _initializeControllerFuture;
+
+      _minAvailableZoom = await _cameraController!.getMinZoomLevel();
+      _maxAvailableZoom = await _cameraController!.getMaxZoomLevel();
+      _currentZoomLevel = _minAvailableZoom;
+      _baseZoomLevel = _currentZoomLevel;
+
+      await _cameraController!.setZoomLevel(_currentZoomLevel);
 
       if (!mounted) return;
       setState(() {});
@@ -408,10 +420,37 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
     }
   }
 
+  void _handleScaleStart(ScaleStartDetails details) {
+    _baseZoomLevel = _currentZoomLevel;
+  }
+
+  Future<void> _handleScaleUpdate(ScaleUpdateDetails details) async {
+    if (_cameraController == null || !_cameraController!.value.isInitialized) {
+      return;
+    }
+
+    // 两指缩放才处理
+    if (details.pointerCount < 2) return;
+
+    final double newZoom = (_baseZoomLevel * details.scale).clamp(
+      _minAvailableZoom,
+      _maxAvailableZoom,
+    );
+
+    if ((newZoom - _currentZoomLevel).abs() < 0.01) return;
+
+    _currentZoomLevel = newZoom;
+    await _cameraController!.setZoomLevel(_currentZoomLevel);
+
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
   void _increaseWeight() {
     if (!hasDetectedItem) return;
     setState(() {
-      estimatedWeight = (estimatedWeight + 0.01).clamp(0.01, 10.0);
+      estimatedWeight = (estimatedWeight + 0.01).clamp(0.01, 99.0);
       _weightController.text = estimatedWeight.toStringAsFixed(2);
     });
   }
@@ -419,7 +458,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
   void _decreaseWeight() {
     if (!hasDetectedItem) return;
     setState(() {
-      estimatedWeight = (estimatedWeight - 0.01).clamp(0.01, 10.0);
+      estimatedWeight = (estimatedWeight - 0.01).clamp(0.01, 99.0);
       _weightController.text = estimatedWeight.toStringAsFixed(2);
     });
   }
@@ -427,7 +466,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
   void _increaseQuantity() {
     if (!hasDetectedItem) return;
     setState(() {
-      quantity = (quantity + 1).clamp(1, 99);
+      quantity = (quantity + 1).clamp(1, 999);
       _quantityController.text = quantity.toString();
     });
   }
@@ -435,7 +474,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
   void _decreaseQuantity() {
     if (!hasDetectedItem) return;
     setState(() {
-      quantity = (quantity - 1).clamp(1, 99);
+      quantity = (quantity - 1).clamp(1, 999);
       _quantityController.text = quantity.toString();
     });
   }
@@ -480,15 +519,17 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                         if (snapshot.connectionState == ConnectionState.done &&
                             _cameraController != null &&
                             _cameraController!.value.isInitialized) {
-                          return SizedBox.expand(
-                            child: FittedBox(
-                              fit: BoxFit.cover,
-                              child: SizedBox(
-                                width:
-                                _cameraController!.value.previewSize!.height,
-                                height:
-                                _cameraController!.value.previewSize!.width,
-                                child: CameraPreview(_cameraController!),
+                          return GestureDetector(
+                            onScaleStart: _handleScaleStart,
+                            onScaleUpdate: _handleScaleUpdate,
+                            child: SizedBox.expand(
+                              child: FittedBox(
+                                fit: BoxFit.cover,
+                                child: SizedBox(
+                                  width: _cameraController!.value.previewSize!.height,
+                                  height: _cameraController!.value.previewSize!.width,
+                                  child: CameraPreview(_cameraController!),
+                                ),
                               ),
                             ),
                           );
@@ -794,7 +835,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                     if (parsed != null) {
                                                       setState(() {
                                                         estimatedWeight = parsed
-                                                            .clamp(0.01, 10.0);
+                                                            .clamp(0.01, 99.0);
                                                       });
                                                     }
                                                   },
@@ -804,7 +845,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                     setState(() {
                                                       estimatedWeight =
                                                           (parsed ?? 0.01)
-                                                              .clamp(0.01, 10.0);
+                                                              .clamp(0.01, 99.0);
                                                       _weightController.text =
                                                           estimatedWeight
                                                               .toStringAsFixed(2);
@@ -884,7 +925,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                 int.tryParse(value);
                                                 setState(() {
                                                   quantity =
-                                                      (parsed ?? 1).clamp(1, 99);
+                                                      (parsed ?? 1).clamp(1, 999);
                                                   _quantityController.text =
                                                       quantity.toString();
                                                 });

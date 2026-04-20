@@ -45,10 +45,12 @@ class _AddToCartPageState extends State<AddToCartPage> {
   bool get hasSelectedItems => selectedItems.isNotEmpty;
 
   double get totalWeight =>
-      selectedItems.fold(0, (sum, item) => sum + item.weight * item.quantity);
+      selectedItems.fold(0, (sum, item) => sum + (item.weight * item.quantity));
 
-  double get totalCo2Reduction =>
-      selectedItems.fold(0, (sum, item) => sum + item.co2Reduction * item.quantity);
+  double get totalCo2Reduction => selectedItems.fold(
+    0,
+        (sum, item) => sum + (item.co2Reduction * item.quantity),
+  );
 
   bool get isAllSelected =>
       cartItems.isNotEmpty && cartItems.every((item) => item.isSelected);
@@ -60,6 +62,22 @@ class _AddToCartPageState extends State<AddToCartPage> {
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
       ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  double _roundTo3Decimals(double value) {
+    return double.parse(value.toStringAsFixed(3));
+  }
+
+  /// Assumption:
+  /// item.co2Reduction = CO2 reduction for ONE unit of this cart item.
+  /// So when weight changes, we scale the per-unit CO2 proportionally.
+  double _recalculateUnitCo2({
+    required CartItemModel item,
+    required double newWeight,
+  }) {
+    if (item.weight <= 0) return item.co2Reduction;
+    final co2PerKg = item.co2Reduction / item.weight;
+    return _roundTo3Decimals(co2PerKg * newWeight);
   }
 
   Future<void> fetchCartItems() async {
@@ -95,52 +113,91 @@ class _AddToCartPageState extends State<AddToCartPage> {
   }
 
   Future<void> updateQuantity(CartItemModel item, int newQuantity) async {
-    if (newQuantity < 1) return;
+    if (newQuantity < 1 || newQuantity > 999) return;
 
     await supabase
         .from('cart')
         .update({'quantity': newQuantity})
         .eq('cart_id', item.cartId);
 
-    fetchCartItems();
+    setState(() {
+      cartItems = cartItems.map((e) {
+        if (e.cartId == item.cartId) {
+          return e.copyWith(quantity: newQuantity);
+        }
+        return e;
+      }).toList();
+    });
   }
 
   Future<void> updateWeight(CartItemModel item, double newWeight) async {
-    if (newWeight <= 0) return;
+    if (newWeight <= 0 || newWeight > 99) return;
+
+    final roundedWeight = double.parse(newWeight.toStringAsFixed(3));
+    final co2PerKg = item.co2Reduction / item.weight;
+    final updatedUnitCo2 = double.parse(
+      (co2PerKg * roundedWeight).toStringAsFixed(3),
+    );
 
     await supabase
         .from('cart')
-        .update({'weight': newWeight})
-        .eq('cart_id', item.cartId);
-
-    fetchCartItems();
-  }
-
-  Future<void> toggleSelected(CartItemModel item, bool value) async {
-    await supabase
-        .from('cart')
-        .update({'is_selected': value})
+        .update({
+      'weight': roundedWeight,
+      'co2_reduction': updatedUnitCo2,
+    })
         .eq('cart_id', item.cartId);
 
     setState(() {
       cartItems = cartItems.map((e) {
-        return e.cartId == item.cartId
-            ? e.copyWith(isSelected: value)
-            : e;
+        if (e.cartId == item.cartId) {
+          return e.copyWith(
+            weight: roundedWeight,
+            co2Reduction: updatedUnitCo2,
+          );
+        }
+        return e;
       }).toList();
     });
+  }
+
+  Future<void> toggleSelected(CartItemModel item, bool value) async {
+    try {
+      await supabase
+          .from('cart')
+          .update({'is_selected': value})
+          .eq('cart_id', item.cartId);
+
+      if (!mounted) return;
+
+      setState(() {
+        cartItems = cartItems.map((e) {
+          return e.cartId == item.cartId
+              ? e.copyWith(isSelected: value)
+              : e;
+        }).toList();
+      });
+    } catch (e) {
+      _showSnackBar('Failed to update selection: $e');
+    }
   }
 
   Future<void> toggleSelectAll(bool value) async {
     final ids = cartItems.map((e) => e.cartId).toList();
 
-    await supabase
-        .from('cart')
-        .update({'is_selected': value}).inFilter('cart_id', ids);
+    try {
+      await supabase
+          .from('cart')
+          .update({'is_selected': value})
+          .inFilter('cart_id', ids);
 
-    setState(() {
-      cartItems = cartItems.map((e) => e.copyWith(isSelected: value)).toList();
-    });
+      if (!mounted) return;
+
+      setState(() {
+        cartItems = cartItems.map((e) => e.copyWith(isSelected: value)).toList();
+      });
+    } catch (e) {
+      _showSnackBar('Failed to update select all: $e');
+    }
   }
 
   Future<void> deleteSelectedItems() async {
@@ -185,6 +242,7 @@ class _AddToCartPageState extends State<AddToCartPage> {
       await supabase.from('cart').delete().inFilter('cart_id', ids);
 
       if (!mounted) return;
+
       setState(() {
         isEditMode = false;
       });
@@ -231,6 +289,215 @@ class _AddToCartPageState extends State<AddToCartPage> {
     }
   }
 
+  void _showItemDetails(CartItemModel item) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) {
+        return Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+          ),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 46,
+                      height: 5,
+                      margin: const EdgeInsets.only(bottom: 18),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade300,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                    ),
+                  ),
+                  GestureDetector(
+                    onTap: () {
+                      if (item.imageUrl != null && item.imageUrl!.isNotEmpty) {
+                        _showFullscreenImage(item.imageUrl!);
+                      }
+                    },
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                          ? Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          Image.network(
+                            item.imageUrl!,
+                            height: 220,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                          ),
+                          Container(
+                            height: 220,
+                            width: double.infinity,
+                            color: Colors.black.withOpacity(0.08),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withOpacity(0.45),
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.zoom_in,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 6),
+                                Text(
+                                  'Tap to view',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      )
+                          : Container(
+                        height: 220,
+                        width: double.infinity,
+                        color: Colors.grey.shade200,
+                        child: const Icon(
+                          Icons.image_not_supported,
+                          size: 60,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    item.itemName,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _buildDetailRow('Category', item.category ?? '-'),
+                  _buildDetailRow('Quantity', item.quantity.toString()),
+                  _buildDetailRow(
+                    'Weight per unit',
+                    '${item.weight.toStringAsFixed(3)} kg',
+                  ),
+                  _buildDetailRow(
+                    'Total weight',
+                    '${(item.weight * item.quantity).toStringAsFixed(3)} kg',
+                  ),
+                  _buildDetailRow(
+                    'CO2 per unit',
+                    '${item.co2Reduction.toStringAsFixed(2)} kg',
+                  ),
+                  _buildDetailRow(
+                    'Total CO2',
+                    '${(item.co2Reduction * item.quantity).toStringAsFixed(2)} kg',
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showFullscreenImage(String imageUrl) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black,
+      builder: (_) {
+        return Dialog(
+          insetPadding: EdgeInsets.zero,
+          backgroundColor: Colors.black,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: InteractiveViewer(
+                  minScale: 0.8,
+                  maxScale: 5.0,
+                  child: Center(
+                    child: Image.network(
+                      imageUrl,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) {
+                        return const Center(
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.white,
+                            size: 60,
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 16,
+                right: 16,
+                child: SafeArea(
+                  child: IconButton(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(
+                      Icons.close,
+                      color: Colors.white,
+                      size: 28,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                color: Colors.black87,
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(color: Colors.black54),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildCartList() {
     if (isLoading) {
       return const Center(child: CircularProgressIndicator());
@@ -249,9 +516,11 @@ class _AddToCartPageState extends State<AddToCartPage> {
         return CartItemCard(
           item: item,
           isEditMode: isEditMode,
+          onImageTap: () => _showItemDetails(item),
           onToggleSelected: (v) => toggleSelected(item, v),
           onDecreaseQuantity: () => updateQuantity(item, item.quantity - 1),
           onIncreaseQuantity: () => updateQuantity(item, item.quantity + 1),
+          onSubmittedQuantity: (v) => updateQuantity(item, v),
           onDecreaseWeight: () => updateWeight(item, item.weight - 0.1),
           onIncreaseWeight: () => updateWeight(item, item.weight + 0.1),
           onSubmittedWeight: (v) => updateWeight(item, v),
@@ -278,15 +547,13 @@ class _AddToCartPageState extends State<AddToCartPage> {
                   onBack: () => Navigator.pop(context),
                   onToggleEdit: () =>
                       setState(() => isEditMode = !isEditMode),
-                  onToggleSelectAll: () =>
-                      toggleSelectAll(!isAllSelected),
+                  onToggleSelectAll: () => toggleSelectAll(!isAllSelected),
                   onDeleteSelected:
                   isEditMode ? deleteSelectedItems : null,
                 ),
                 Expanded(child: _buildCartList()),
               ],
             ),
-
             CartBottomSummary(
               controller: _bottomSheetController,
               totalWeight: totalWeight,
