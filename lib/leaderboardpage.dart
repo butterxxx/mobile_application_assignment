@@ -341,51 +341,79 @@ class _LeaderboardTabBar extends StatelessWidget {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
+    Alignment _getThumbAlignment() {
+      switch (selectedTab) {
+        case 'Monthly':
+          return Alignment.center;
+        case 'All Time':
+          return Alignment.centerRight;
+        case 'Weekly':
+        default:
+          return Alignment.centerLeft;
+      }
+    }
+
     return Container(
+      height: rw(52),
       padding: EdgeInsets.all(rw(5)),
       decoration: BoxDecoration(
         color: const Color(0xFFEFF3F1),
         borderRadius: BorderRadius.circular(rw(18)),
       ),
-      child: Row(
-        children: tabs.map((tab) {
-          final bool isSelected = selectedTab == tab;
-
-          return Expanded(
-            child: GestureDetector(
-              onTap: () => onChanged(tab),
-              child: AnimatedContainer(
-                duration: const Duration(milliseconds: 180),
-                padding: EdgeInsets.symmetric(vertical: rw(10)),
+      child: Stack(
+        children: [
+          AnimatedAlign(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeInOut,
+            alignment: _getThumbAlignment(),
+            child: FractionallySizedBox(
+              widthFactor: 1 / 3,
+              child: Container(
+                margin: EdgeInsets.symmetric(horizontal: rw(1)),
                 decoration: BoxDecoration(
-                  color: isSelected ? Colors.white : Colors.transparent,
+                  color: Colors.white,
                   borderRadius: BorderRadius.circular(rw(14)),
-                  boxShadow: isSelected
-                      ? [
+                  boxShadow: [
                     BoxShadow(
                       color: Colors.black.withOpacity(0.04),
                       blurRadius: rw(6),
                       offset: Offset(0, rw(2)),
                     ),
-                  ]
-                      : [],
-                ),
-                child: Center(
-                  child: Text(
-                    tab,
-                    style: TextStyle(
-                      fontSize: rf(12),
-                      fontWeight: FontWeight.w700,
-                      color: isSelected
-                          ? const Color(0xFF1E293B)
-                          : const Color(0xFF64748B),
-                    ),
-                  ),
+                  ],
                 ),
               ),
             ),
-          );
-        }).toList(),
+          ),
+          Row(
+            children: tabs.map((tab) {
+              final bool isSelected = selectedTab == tab;
+
+              return Expanded(
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(rw(14)),
+                  onTap: () {
+                    if (selectedTab == tab) return;
+                    onChanged(tab);
+                  },
+                  child: Center(
+                    child: AnimatedDefaultTextStyle(
+                      duration: const Duration(milliseconds: 180),
+                      curve: Curves.easeInOut,
+                      style: TextStyle(
+                        fontSize: rf(12),
+                        fontWeight: FontWeight.w700,
+                        color: isSelected
+                            ? const Color(0xFF1E293B)
+                            : const Color(0xFF64748B),
+                      ),
+                      child: Text(tab),
+                    ),
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ),
     );
   }

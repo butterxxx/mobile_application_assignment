@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'main.dart' show supabaseUrl, supabaseAnonKey;
 
 import '../utils/app_colors.dart';
 import 'loginpage.dart';
@@ -242,9 +243,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text(
-                      'New password cannot be the same as old password',
-                    ),
+                    content: Text('New password cannot be the same as old password'),
                   ),
                 );
                 return;
@@ -255,13 +254,18 @@ class _ProfilePageState extends State<ProfilePage> {
                   isSubmitting = true;
                 });
 
-                // Re-verify old password
-                await supabase.auth.signInWithPassword(
+                final tempClient = SupabaseClient(
+                  supabaseUrl,
+                  supabaseAnonKey,
+                );
+
+                await tempClient.auth.signInWithPassword(
                   email: email,
                   password: oldPassword,
                 );
 
-                // Update to new password
+                await tempClient.auth.signOut();
+
                 await supabase.auth.updateUser(
                   UserAttributes(password: newPassword),
                 );
@@ -455,9 +459,11 @@ class _ProfilePageState extends State<ProfilePage> {
       },
     );
 
-    oldPasswordController.dispose();
-    newPasswordController.dispose();
-    confirmPasswordController.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldPasswordController.dispose();
+      newPasswordController.dispose();
+      confirmPasswordController.dispose();
+    });
 
     if (passwordChanged == true) {
       if (!mounted) return;
@@ -466,22 +472,7 @@ class _ProfilePageState extends State<ProfilePage> {
         isLoggingOutAfterPasswordChange = true;
       });
 
-      // Let dialog close fully first
-      await Future.delayed(const Duration(milliseconds: 200));
-
-      if (!mounted) return;
-
-      if (passwordChanged == true) {
-        if (!mounted) return;
-
-        setState(() {
-          isLoggingOutAfterPasswordChange = true;
-        });
-
-        await Future.delayed(const Duration(milliseconds: 250));
-
-        if (!mounted) return;
-
+      try {
         await supabase.auth.signOut();
 
         if (!mounted) return;
@@ -495,8 +486,19 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
               (route) => false,
         );
-      }
+      } catch (e) {
+        if (!mounted) return;
 
+        setState(() {
+          isLoggingOutAfterPasswordChange = false;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to log out after password change: $e'),
+          ),
+        );
+      }
     }
   }
 

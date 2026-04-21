@@ -556,6 +556,67 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
 
     final double cameraControlsTop = sheetTop - mainButtonSize;
 
+    Widget buildCameraArea() {
+      if (_isSwitchingCamera) {
+        return Container(
+          color: AppColors.black,
+          child: const Center(
+            child: CircularProgressIndicator(
+              color: AppColors.white,
+            ),
+          ),
+        );
+      }
+
+      if (_cameraController == null || _initializeControllerFuture == null) {
+        return Container(
+          color: AppColors.black,
+          child: const Center(
+            child: CircularProgressIndicator(
+              color: AppColors.white,
+            ),
+          ),
+        );
+      }
+
+      return FutureBuilder<void>(
+        future: _initializeControllerFuture,
+        builder: (context, snapshot) {
+          final controller = _cameraController;
+
+          if (snapshot.connectionState == ConnectionState.done &&
+              !_isSwitchingCamera &&
+              controller != null &&
+              controller.value.isInitialized &&
+              controller.value.previewSize != null) {
+            return GestureDetector(
+              onScaleStart: _handleScaleStart,
+              onScaleUpdate: _handleScaleUpdate,
+              child: SizedBox.expand(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: controller.value.previewSize!.height,
+                    height: controller.value.previewSize!.width,
+                    child: CameraPreview(controller),
+                  ),
+                ),
+              ),
+            );
+          }
+
+          return Container(
+            color: AppColors.black,
+            child: const Center(
+              child: CircularProgressIndicator(
+                color: AppColors.white,
+              ),
+            ),
+          );
+        },
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.black,
       resizeToAvoidBottomInset: false,
@@ -565,49 +626,9 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
             Positioned.fill(
               child: Stack(
                 children: [
-                  if (_cameraController == null ||
-                      _initializeControllerFuture == null)
-                    Container(
-                      color: AppColors.black,
-                      child: const Center(
-                        child: CircularProgressIndicator(
-                          color: AppColors.white,
-                        ),
-                      ),
-                    )
-                  else
-                    FutureBuilder<void>(
-                      future: _initializeControllerFuture,
-                      builder: (context, snapshot) {
-                        if (snapshot.connectionState == ConnectionState.done &&
-                            _cameraController != null &&
-                            _cameraController!.value.isInitialized) {
-                          return GestureDetector(
-                            onScaleStart: _handleScaleStart,
-                            onScaleUpdate: _handleScaleUpdate,
-                            child: SizedBox.expand(
-                              child: FittedBox(
-                                fit: BoxFit.cover,
-                                child: SizedBox(
-                                  width: _cameraController!.value.previewSize!.height,
-                                  height: _cameraController!.value.previewSize!.width,
-                                  child: CameraPreview(_cameraController!),
-                                ),
-                              ),
-                            ),
-                          );
-                        }
-
-                        return Container(
-                          color: AppColors.black,
-                          child: const Center(
-                            child: CircularProgressIndicator(
-                              color: AppColors.white,
-                            ),
-                          ),
-                        );
-                      },
-                    ),
+                  Positioned.fill(
+                    child: buildCameraArea(),
+                  ),
 
                   Positioned.fill(
                     child: IgnorePointer(
@@ -644,7 +665,9 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                 children: [
                   CircleIconButton(
                     icon: flashEnabled ? Icons.flash_on : Icons.flash_off,
-                    onTap: _toggleFlash,
+                    onTap: (_isSwitchingCamera || _cameraController == null)
+                        ? null
+                        : _toggleFlash,
                     size: sideButtonSize,
                     iconSize: 24,
                     backgroundColor: Colors.black54,
@@ -652,40 +675,53 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                   ),
                   GestureDetector(
                     onTap: (_isCapturing || _isSwitchingCamera) ? null : _captureImage,
-                    child: Container(
-                      width: mainButtonSize,
-                      height: mainButtonSize,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: AppColors.white,
-                        border: Border.all(
-                          color: const Color(0xFF8E8E93),
-                          width: 4,
+                    child: AnimatedOpacity(
+                      duration: const Duration(milliseconds: 150),
+                      opacity: (_isCapturing || _isSwitchingCamera) ? 0.7 : 1.0,
+                      child: Container(
+                        width: mainButtonSize,
+                        height: mainButtonSize,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: AppColors.white,
+                          border: Border.all(
+                            color: const Color(0xFF8E8E93),
+                            width: 4,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.black.withOpacity(0.15),
+                              blurRadius: 10,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
                         ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.black.withOpacity(0.15),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: _isCapturing
-                            ? const SizedBox(
-                          width: 28,
-                          height: 28,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 3,
-                            color: AppColors.scanGreen,
-                          ),
-                        )
-                            : Container(
-                          width: mainInnerSize,
-                          height: mainInnerSize,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: Colors.grey.shade100,
+                        child: Center(
+                          child: _isCapturing
+                              ? const SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3,
+                              color: AppColors.scanGreen,
+                            ),
+                          )
+                              : _isSwitchingCamera
+                              ? const SizedBox(
+                            width: 28,
+                            height: 28,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 3,
+                              color: AppColors.scanGreen,
+                            ),
+                          )
+                              : Container(
+                            width: mainInnerSize,
+                            height: mainInnerSize,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.grey.shade100,
+                            ),
                           ),
                         ),
                       ),
@@ -693,7 +729,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                   ),
                   CircleIconButton(
                     icon: Icons.cameraswitch_outlined,
-                    onTap: _switchCamera,
+                    onTap: (_isCapturing || _isSwitchingCamera) ? null : _switchCamera,
                     size: sideButtonSize,
                     iconSize: 24,
                     backgroundColor: Colors.black54,
@@ -749,9 +785,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  hasDetectedItem
-                                      ? itemName!
-                                      : 'No item detected yet',
+                                  hasDetectedItem ? itemName! : 'No item detected yet',
                                   style: const TextStyle(
                                     fontSize: 24,
                                     height: 1.08,
@@ -854,8 +888,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                 child: ValueControlCard(
                                   title: 'WEIGHT (KG)',
                                   child: Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       RoundSmallButton(
                                         icon: Icons.remove,
@@ -886,12 +919,10 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                                     fontWeight: FontWeight.w800,
                                                     color: AppColors.scanDarkText,
                                                   ),
-                                                  decoration:
-                                                  const InputDecoration(
+                                                  decoration: const InputDecoration(
                                                     isDense: true,
                                                     border: InputBorder.none,
-                                                    contentPadding:
-                                                    EdgeInsets.zero,
+                                                    contentPadding: EdgeInsets.zero,
                                                   ),
                                                   onChanged: _handleWeightChanged,
                                                   onSubmitted: _handleWeightSubmitted,
@@ -924,8 +955,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                 child: ValueControlCard(
                                   title: 'QUANTITY',
                                   child: Row(
-                                    mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                                     children: [
                                       RoundSmallButton(
                                         icon: Icons.remove,
@@ -984,8 +1014,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                               ),
                             ),
                             child: Row(
-                              mainAxisAlignment:
-                              MainAxisAlignment.spaceBetween,
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 const Icon(
                                   Icons.eco_outlined,
@@ -995,8 +1024,7 @@ class _ScanRecyclePageState extends State<ScanRecyclePage> {
                                 const SizedBox(width: 10),
                                 Expanded(
                                   child: Column(
-                                    crossAxisAlignment:
-                                    CrossAxisAlignment.start,
+                                    crossAxisAlignment: CrossAxisAlignment.start,
                                     children: [
                                       const Text(
                                         'IMPACT EARNED',

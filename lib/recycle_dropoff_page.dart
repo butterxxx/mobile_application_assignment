@@ -6,6 +6,8 @@ import 'models/cart_item_model.dart';
 import 'nearby_recycle_map_page.dart';
 import 'utils/app_colors.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
+import 'package:latlong2/latlong.dart';
 
 class RecycleDropOffPage extends StatefulWidget {
   final List<CartItemModel> selectedItems;
@@ -23,6 +25,7 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
   final SupabaseClient _supabase  = Supabase.instance.client;
   bool _isSubmitting = false;
   final ImagePicker _imagePicker = ImagePicker();
+  final MapController _mapController = MapController();
 
   XFile? _proofImage;
 
@@ -96,22 +99,39 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
       if (result == null) return;
 
       if (result is Map<String, dynamic>) {
+        final String newLocationName =
+        (result['name'] ?? result['point_name'] ?? 'Selected Location')
+            .toString();
+
+        final String newLocationAddress =
+        (result['address'] ?? result['full_address'] ?? '').toString();
+
+        final latRaw = result['latitude'] ?? result['lat'];
+        final lngRaw = result['longitude'] ?? result['lng'];
+
+        final double? newLatitude =
+        latRaw is num ? latRaw.toDouble() : double.tryParse('$latRaw');
+
+        final double? newLongitude =
+        lngRaw is num ? lngRaw.toDouble() : double.tryParse('$lngRaw');
+
+        if (newLatitude == null || newLongitude == null) {
+          _showSnackBar('Selected location does not contain valid coordinates.');
+          return;
+        }
+
+        if (!mounted) return;
         setState(() {
-          _locationName =
-              (result['name'] ?? result['point_name'] ?? 'Selected Location')
-                  .toString();
-
-          _locationAddress =
-              (result['address'] ?? result['full_address'] ?? '').toString();
-
-          final latRaw = result['latitude'] ?? result['lat'];
-          final lngRaw = result['longitude'] ?? result['lng'];
-
-          _latitude =
-          latRaw is num ? latRaw.toDouble() : double.tryParse('$latRaw');
-          _longitude =
-          lngRaw is num ? lngRaw.toDouble() : double.tryParse('$lngRaw');
+          _locationName = newLocationName;
+          _locationAddress = newLocationAddress;
+          _latitude = newLatitude;
+          _longitude = newLongitude;
         });
+
+        _mapController.move(
+          LatLng(newLatitude, newLongitude),
+          16,
+        );
       }
     } catch (e) {
       _showSnackBar('Failed to open recycle map: $e');
@@ -491,6 +511,10 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
   Widget _buildLocationCard() {
     final hasLocation = _latitude != null && _longitude != null;
 
+    final LatLng mapCenter = hasLocation
+        ? LatLng(_latitude!, _longitude!)
+        : const LatLng(5.4164, 100.3327); // default center
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -505,9 +529,9 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
         const SizedBox(height: 10),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(10, 10, 10, 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF8EA268),
+            color: const Color(0xFFA5D6A7),
             borderRadius: BorderRadius.circular(18),
           ),
           child: Column(
@@ -537,7 +561,51 @@ class _RecycleDropOffPageState extends State<RecycleDropOffPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
+
+              ClipRRect(
+                borderRadius: BorderRadius.circular(16),
+                child: SizedBox(
+                  width: double.infinity,
+                  height: 130,
+                  child: FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: mapCenter,
+                      initialZoom: hasLocation ? 16 : 12,
+                      interactionOptions: const InteractionOptions(
+                        flags: InteractiveFlag.drag |
+                        InteractiveFlag.pinchZoom |
+                        InteractiveFlag.doubleTapZoom,
+                      ),
+                    ),
+                    children: [
+                      TileLayer(
+                        urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+                        userAgentPackageName: 'com.example.recycling_assistant_app',
+                      ),
+                      if (hasLocation)
+                        MarkerLayer(
+                          markers: [
+                            Marker(
+                              point: LatLng(_latitude!, _longitude!),
+                              width: 40,
+                              height: 40,
+                              child: const Icon(
+                                Icons.location_on,
+                                color: Colors.red,
+                                size: 36,
+                              ),
+                            ),
+                          ],
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+
+              const SizedBox(height: 12),
+
               Container(
                 width: double.infinity,
                 padding: const EdgeInsets.symmetric(
