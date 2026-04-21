@@ -55,6 +55,8 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
     return DateTime.timestamp().toIso8601String();
   }
 
+  bool isStartingTracking = false;
+
   @override
   void initState() {
     super.initState();
@@ -402,10 +404,20 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
       return;
     }
 
-    final allowed = await ensureLocationPermission();
-    if (!allowed) return;
+    setState(() {
+      isStartingTracking = true;
+    });
 
     try {
+      final allowed = await ensureLocationPermission();
+      if (!allowed) return;
+
+      // Let UI respond immediately first
+      if (!mounted) return;
+      setState(() {
+        isTracking = true;
+      });
+
       final currentStatus =
       (selectedPickup?['status'] ?? 'Assigned').toString();
 
@@ -425,18 +437,24 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
       });
 
       if (!mounted) return;
-      setState(() {
-        isTracking = true;
-      });
-
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Live tracking started')),
       );
     } catch (e) {
       if (!mounted) return;
+
+      setState(() {
+        isTracking = false;
+      });
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to start live tracking: $e')),
       );
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        isStartingTracking = false;
+      });
     }
   }
 
@@ -1317,12 +1335,21 @@ class _CollectorHomePageState extends State<CollectorHomePage> {
                         borderRadius: BorderRadius.circular(rw(16)),
                       ),
                     ),
-                    onPressed: (selectedPickup == null || isTracking)
+                    onPressed: (selectedPickup == null || isTracking || isStartingTracking)
                         ? null
                         : startLiveTracking,
-                    icon: Icon(Icons.play_arrow_rounded, size: rw(18)),
+                    icon: isStartingTracking
+                        ? SizedBox(
+                      width: rw(16),
+                      height: rw(16),
+                      child: const CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : Icon(Icons.play_arrow_rounded, size: rw(18)),
                     label: Text(
-                      'Start',
+                      isStartingTracking ? 'Starting...' : 'Start',
                       style: TextStyle(
                         fontWeight: FontWeight.w700,
                         fontSize: rf(12.5),

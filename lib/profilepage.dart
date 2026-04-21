@@ -39,6 +39,8 @@ class _ProfilePageState extends State<ProfilePage> {
 
   bool isLoggingOutAfterPasswordChange = false;
 
+  File? localProfileImageFile;
+
   @override
   void initState() {
     super.initState();
@@ -98,6 +100,8 @@ class _ProfilePageState extends State<ProfilePage> {
   }
 
   Future<void> uploadProfileImage() async {
+    File? previousLocalFile;
+
     try {
       final user = supabase.auth.currentUser;
 
@@ -118,12 +122,18 @@ class _ProfilePageState extends State<ProfilePage> {
       final File? croppedImage = await cropProfileImage(pickedFile.path);
       if (croppedImage == null) return;
 
+      previousLocalFile = localProfileImageFile;
+
+      // 1. Instantly show local preview first
+      if (!mounted) return;
       setState(() {
         isLoading = true;
+        localProfileImageFile = croppedImage;
       });
 
       final filePath = '${user.id}/profile.jpg';
 
+      // 2. Upload to storage
       await supabase.storage.from('profile-images').upload(
         filePath,
         croppedImage,
@@ -133,9 +143,11 @@ class _ProfilePageState extends State<ProfilePage> {
         ),
       );
 
-      final imageUrl =
-      supabase.storage.from('profile-images').getPublicUrl(filePath);
+      // 3. Add timestamp to avoid cache
+      final publicUrl = supabase.storage.from('profile-images').getPublicUrl(filePath);
+      final imageUrl = '$publicUrl?t=${DateTime.now().millisecondsSinceEpoch}';
 
+      // 4. Save latest URL into profiles table
       await supabase.from('profiles').update({
         'profile_image_url': imageUrl,
       }).eq('id', user.id);
@@ -146,10 +158,16 @@ class _ProfilePageState extends State<ProfilePage> {
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Profile image uploaded successfully')),
+        const SnackBar(content: Text('Profile image updated successfully')),
       );
     } catch (e) {
       if (!mounted) return;
+
+      // revert local preview if upload fails
+      setState(() {
+        localProfileImageFile = previousLocalFile;
+      });
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to upload profile image: $e')),
       );
@@ -747,14 +765,19 @@ class _ProfilePageState extends State<ProfilePage> {
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: const Color(0xFF123C32),
-              image: profileImageUrl.isNotEmpty
+              image: localProfileImageFile != null
+                  ? DecorationImage(
+                image: FileImage(localProfileImageFile!),
+                fit: BoxFit.cover,
+              )
+                  : (profileImageUrl.isNotEmpty
                   ? DecorationImage(
                 image: NetworkImage(profileImageUrl),
                 fit: BoxFit.cover,
               )
-                  : null,
+                  : null),
             ),
-            child: profileImageUrl.isEmpty
+            child: localProfileImageFile == null && profileImageUrl.isEmpty
                 ? const Icon(
               Icons.person,
               size: 36,
