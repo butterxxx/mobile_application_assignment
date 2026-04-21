@@ -492,9 +492,12 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
       );
     }
 
+    final double cappedPercent =
+    growthPercent.abs().clamp(0.0, 100.0).toDouble();
+
     if (growthPercent > 0) {
       return _ImpactResult(
-        text: '+${growthPercent.toStringAsFixed(0)}%',
+        text: '+${cappedPercent.toStringAsFixed(0)}%',
         color: const Color(0xFF0F9D7A),
         icon: Icons.north_rounded,
       );
@@ -502,7 +505,7 @@ class _LeaderboardDetailsPageState extends State<LeaderboardDetailsPage> {
 
     if (growthPercent < 0) {
       return _ImpactResult(
-        text: '${growthPercent.abs().toStringAsFixed(0)}%',
+        text: '-${cappedPercent.toStringAsFixed(0)}%',
         color: const Color(0xFF1F2A24),
         icon: Icons.south_rounded,
       );
@@ -1762,11 +1765,12 @@ class _BarChart extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.end,
           children: List.generate(values.length, (index) {
             final value = values[index];
-            final factor = maxValue == 0 ? 0 : value / maxValue;
+            final factor = maxValue == 0 ? 0.0 : value / maxValue;
+            final adjustedFactor = math.sqrt(factor);
             final bool isHighlight = index == highlightIndex;
 
             final double barHeight =
-                (availableBarArea - minBarHeight) * factor + minBarHeight;
+                (availableBarArea - minBarHeight) * adjustedFactor + minBarHeight;
 
             return Expanded(
               child: GestureDetector(

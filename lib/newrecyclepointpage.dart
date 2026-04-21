@@ -66,7 +66,7 @@ class _NewRecyclePointPageState extends State<NewRecyclePointPage> {
     'E-Waste',
   ];
 
-  final Set<String> _selectedMaterials = {'Plastic'};
+  final Set<String> _selectedMaterials = {''};
 
   @override
   void initState() {

@@ -2083,7 +2083,7 @@ class _NearbyRecycleMapPageState extends State<NearbyRecycleMapPage>
       right: 16,
       bottom: shouldHideBottomContent
           ? 24
-          : (_selectedPoint != null ? 230 : 120),
+          : (_selectedPoint != null ? 280 : 140),
       child: Column(
         children: [
           _mapFloatingButton(
