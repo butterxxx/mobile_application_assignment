@@ -280,7 +280,6 @@ class _AdminRecyclePointDetailsPageState
         'open_time': openTime,
         'close_time': closeTime,
         'closed_days': closedDaysList,
-        'operating_hours': '$openTime - $closeTime',
       }).eq('id', _location['id']);
 
       _location = {
@@ -296,7 +295,6 @@ class _AdminRecyclePointDetailsPageState
         'open_time': openTime,
         'close_time': closeTime,
         'closed_days': closedDaysList,
-        'operating_hours': '$openTime - $closeTime',
       };
 
       if (!mounted) return;
