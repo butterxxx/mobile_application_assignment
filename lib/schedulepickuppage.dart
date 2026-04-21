@@ -27,20 +27,20 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
   final TextEditingController addressController = TextEditingController();
 
   DateTime selectedDate = DateTime.now().add(const Duration(days: 1));
-  String selectedTimeSlot = '09:00 - 11:00';
+  String selectedTimeSlot = '9:00 AM - 11:00 AM';
+
+  final List<String> timeSlots = [
+    '9:00 AM - 11:00 AM',
+    '11:00 AM - 1:00 PM',
+    '2:00 PM - 4:00 PM',
+    '4:00 PM - 6:00 PM',
+  ];
 
   String proofPhotoUrl = '';
   File? selectedProofImageFile;
 
   double? selectedLatitude;
   double? selectedLongitude;
-
-  final List<String> timeSlots = [
-    '09:00 - 11:00',
-    '11:00 - 01:00',
-    '02:00 - 04:00',
-    '04:00 - 06:00',
-  ];
 
   @override
   void initState() {
@@ -62,7 +62,7 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
 
       await Future.wait([
         fetchSelectedCartItems(),
-        loadProfileAddress(),
+        loadPreferredPickupLocation(),
       ]);
     } catch (e) {
       if (!mounted) return;
@@ -77,19 +77,45 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
     }
   }
 
-  Future<void> loadProfileAddress() async {
+  Future<void> loadPreferredPickupLocation() async {
     try {
       final user = supabase.auth.currentUser;
       if (user == null) return;
 
+      final latestPickup = await supabase
+          .from('pickup')
+          .select('address, latitude, longitude, created_at')
+          .eq('user_id', user.id)
+          .order('created_at', ascending: false)
+          .limit(1)
+          .maybeSingle();
+
+      if (latestPickup != null) {
+        final latestAddress = (latestPickup['address'] ?? '').toString().trim();
+        final latestLatitude = (latestPickup['latitude'] as num?)?.toDouble();
+        final latestLongitude = (latestPickup['longitude'] as num?)?.toDouble();
+
+        if (latestAddress.isNotEmpty &&
+            latestLatitude != null &&
+            latestLongitude != null) {
+          if (!mounted) return;
+          setState(() {
+            addressController.text = latestAddress;
+            selectedLatitude = latestLatitude;
+            selectedLongitude = latestLongitude;
+          });
+          return;
+        }
+      }
+
       final profile = await supabase
           .from('profiles')
-          .select()
+          .select('address')
           .eq('id', user.id)
           .maybeSingle();
 
       if (profile != null && mounted) {
-        addressController.text = profile['address'] ?? '';
+        addressController.text = (profile['address'] ?? '').toString();
       }
     } catch (_) {}
   }
@@ -155,15 +181,19 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
     final result = await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const LocationPickerPage(),
+        builder: (_) => LocationPickerPage(
+          initialAddress: addressController.text.trim(),
+          initialLatitude: selectedLatitude,
+          initialLongitude: selectedLongitude,
+        ),
       ),
     );
 
     if (result != null && mounted) {
       setState(() {
-        addressController.text = result['address'] ?? '';
-        selectedLatitude = result['latitude'];
-        selectedLongitude = result['longitude'];
+        addressController.text = (result['address'] ?? '').toString();
+        selectedLatitude = (result['latitude'] as num?)?.toDouble();
+        selectedLongitude = (result['longitude'] as num?)?.toDouble();
       });
     }
   }
@@ -231,6 +261,18 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
     if (selectedItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('No selected items in cart')),
+      );
+      return;
+    }
+
+    if (totalWeight < 5.0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Pickup is only available for 5.0 kg and above. '
+                'Current selected weight: ${totalWeight.toStringAsFixed(1)} kg',
+          ),
+        ),
       );
       return;
     }
@@ -601,10 +643,10 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
 
     return Container(
       width: double.infinity,
-      padding: EdgeInsets.all(rw(14)),
+      padding: EdgeInsets.all(rw(16)),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(rw(18)),
+        borderRadius: BorderRadius.circular(rw(20)),
         border: Border.all(color: const Color(0xFFF0F2F5)),
         boxShadow: [
           BoxShadow(
@@ -619,27 +661,54 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.location_on_outlined,
-                color: AppColors.primaryGreen,
+              Container(
+                width: rw(36),
+                height: rw(36),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFEAF8F1),
+                  borderRadius: BorderRadius.circular(rw(12)),
+                ),
+                child: const Icon(
+                  Icons.location_on_outlined,
+                  color: AppColors.primaryGreen,
+                  size: 20,
+                ),
               ),
-              SizedBox(width: rw(8)),
-              Text(
-                'Pickup Location',
-                style: TextStyle(
-                  fontSize: rf(14),
-                  fontWeight: FontWeight.w800,
+              SizedBox(width: rw(10)),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pickup Location',
+                      style: TextStyle(
+                        fontSize: rf(14.5),
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    SizedBox(height: rw(2)),
+                    Text(
+                      hasLocation
+                          ? 'Using your saved pickup location'
+                          : 'Choose where collector should pick up',
+                      style: TextStyle(
+                        fontSize: rf(11),
+                        color: const Color(0xFF64748B),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
           ),
-          SizedBox(height: rw(12)),
+          SizedBox(height: rw(14)),
           Container(
             width: double.infinity,
-            padding: EdgeInsets.all(rw(12)),
+            padding: EdgeInsets.all(rw(14)),
             decoration: BoxDecoration(
               color: const Color(0xFFF8FAFC),
-              borderRadius: BorderRadius.circular(rw(14)),
+              borderRadius: BorderRadius.circular(rw(16)),
               border: Border.all(color: const Color(0xFFE8EEF3)),
             ),
             child: Column(
@@ -651,10 +720,10 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
                       : 'No location selected yet',
                   style: TextStyle(
                     fontSize: rf(12.5),
-                    height: 1.4,
+                    height: 1.45,
                     color: hasLocation ? Colors.black87 : Colors.grey,
                     fontWeight:
-                    hasLocation ? FontWeight.w500 : FontWeight.w400,
+                    hasLocation ? FontWeight.w600 : FontWeight.w400,
                   ),
                 ),
                 if (selectedLatitude != null && selectedLongitude != null) ...[
@@ -673,28 +742,32 @@ class _SchedulePickupPageState extends State<SchedulePickupPage> {
             ),
           ),
           SizedBox(height: rw(12)),
-          SizedBox(
-            width: double.infinity,
-            height: rw(48),
-            child: ElevatedButton.icon(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryGreen,
-                foregroundColor: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(rw(16)),
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: rw(48),
+                  child: OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryGreen,
+                      side: const BorderSide(color: Color(0xFFD5E7DD)),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(rw(16)),
+                      ),
+                    ),
+                    onPressed: openLocationPicker,
+                    icon: Icon(Icons.map_outlined, size: rw(18)),
+                    label: Text(
+                      hasLocation ? 'Change Location' : 'Pick Location',
+                      style: TextStyle(
+                        fontSize: rf(13),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
                 ),
               ),
-              onPressed: openLocationPicker,
-              icon: Icon(Icons.map_outlined, size: rw(18)),
-              label: Text(
-                hasLocation ? 'Change Location' : 'Pick Location on Map',
-                style: TextStyle(
-                  fontSize: rf(13),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
+            ],
           ),
         ],
       ),

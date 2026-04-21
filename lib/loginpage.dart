@@ -9,7 +9,12 @@ import 'admin_recyclepointspage.dart';
 import 'forgot_password_page.dart';
 
 class LoginPage extends StatefulWidget {
-  const LoginPage({super.key});
+  final String? successMessage;
+
+  const LoginPage({
+    super.key,
+    this.successMessage,
+  });
 
   @override
   State<LoginPage> createState() => _LoginPageState();
@@ -34,8 +39,18 @@ class _LoginPageState extends State<LoginPage>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     );
-  }
 
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      final msg = widget.successMessage?.trim() ?? '';
+      if (msg.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(msg)),
+        );
+      }
+    });
+  }
   @override
   void dispose() {
     emailController.dispose();

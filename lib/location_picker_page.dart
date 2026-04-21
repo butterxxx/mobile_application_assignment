@@ -9,7 +9,16 @@ import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 
 class LocationPickerPage extends StatefulWidget {
-  const LocationPickerPage({super.key});
+  final String? initialAddress;
+  final double? initialLatitude;
+  final double? initialLongitude;
+
+  const LocationPickerPage({
+    super.key,
+    this.initialAddress,
+    this.initialLatitude,
+    this.initialLongitude,
+  });
 
   @override
   State<LocationPickerPage> createState() => _LocationPickerPageState();
@@ -20,7 +29,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   final TextEditingController searchController = TextEditingController();
   final FocusNode searchFocusNode = FocusNode();
 
-  final LatLng defaultCenter = const LatLng(5.4164, 100.3327); // Penang
+  final LatLng defaultCenter = const LatLng(5.4164, 100.3327);
 
   LatLng? selectedLatLng;
   String selectedAddress = '';
@@ -37,16 +46,33 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
   void initState() {
     super.initState();
 
+    if (widget.initialLatitude != null && widget.initialLongitude != null) {
+      selectedLatLng = LatLng(
+        widget.initialLatitude!,
+        widget.initialLongitude!,
+      );
+    }
+
+    if ((widget.initialAddress ?? '').trim().isNotEmpty) {
+      selectedAddress = widget.initialAddress!.trim();
+      searchController.text = selectedAddress;
+    }
+
     searchController.addListener(_onSearchChanged);
 
     searchFocusNode.addListener(() {
       if (!mounted) return;
       setState(() {
-        showSuggestions =
-            searchFocusNode.hasFocus &&
-                searchController.text.trim().isNotEmpty &&
-                suggestions.isNotEmpty;
+        showSuggestions = searchFocusNode.hasFocus &&
+            searchController.text.trim().isNotEmpty &&
+            suggestions.isNotEmpty;
       });
+    });
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (selectedLatLng != null) {
+        _mapController.move(selectedLatLng!, 16);
+      }
     });
   }
 
@@ -81,7 +107,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
       return;
     }
 
-    _debounce = Timer(const Duration(milliseconds: 400), () {
+    _debounce = Timer(const Duration(milliseconds: 350), () {
       _searchSuggestions(query);
     });
   }
@@ -101,12 +127,11 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
       if (!mounted) return;
       setState(() {
         suggestions = results;
-        showSuggestions =
-            searchFocusNode.hasFocus &&
-                searchController.text.trim().isNotEmpty &&
-                results.isNotEmpty;
+        showSuggestions = searchFocusNode.hasFocus &&
+            searchController.text.trim().isNotEmpty &&
+            results.isNotEmpty;
       });
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() {
         suggestions = [];
@@ -228,7 +253,9 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
         return;
       }
 
-      final position = await Geolocator.getCurrentPosition();
+      final position = await Geolocator.getCurrentPosition(
+        desiredAccuracy: LocationAccuracy.high,
+      );
 
       final latLng = LatLng(position.latitude, position.longitude);
 
@@ -272,19 +299,23 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
 
         setState(() {
           selectedAddress = addressParts.join(', ');
+          searchController.text = selectedAddress;
         });
       } else {
         setState(() {
           selectedAddress = fallbackAddress ??
               '${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}';
+          searchController.text = selectedAddress;
         });
       }
     } catch (_) {
       setState(() {
         selectedAddress = fallbackAddress ??
             '${point.latitude.toStringAsFixed(6)}, ${point.longitude.toStringAsFixed(6)}';
+        searchController.text = selectedAddress;
       });
     } finally {
+      if (!mounted) return;
       setState(() {
         isLoadingAddress = false;
       });
@@ -315,19 +346,19 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
 
     return Positioned(
       top: 116,
-      left: 18,
-      right: 18,
+      left: 16,
+      right: 16,
       child: Material(
-        elevation: 10,
-        borderRadius: BorderRadius.circular(20),
+        elevation: 8,
+        borderRadius: BorderRadius.circular(18),
         color: Colors.white,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxHeight: 260),
+          constraints: const BoxConstraints(maxHeight: 280),
           child: ListView.separated(
             shrinkWrap: true,
             padding: const EdgeInsets.symmetric(vertical: 8),
             itemCount: suggestions.length,
-            separatorBuilder: (_, __) => const Divider(height: 1),
+            separatorBuilder: (_, __) => Divider(height: 1, color: Colors.grey.shade200),
             itemBuilder: (context, index) {
               final item = suggestions[index];
               return ListTile(
@@ -358,6 +389,234 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
     );
   }
 
+  Widget _circleMapButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    Color iconColor = const Color(0xFF0E9F6E),
+  }) {
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      elevation: 3,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: SizedBox(
+          width: 46,
+          height: 46,
+          child: Icon(icon, color: iconColor),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTopControls() {
+    return Positioned(
+      top: 44,
+      left: 14,
+      right: 14,
+      child: Row(
+        children: [
+          Material(
+            color: Colors.white,
+            shape: const CircleBorder(),
+            elevation: 3,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () => Navigator.pop(context),
+              child: const SizedBox(
+                width: 42,
+                height: 42,
+                child: Icon(Icons.arrow_back_ios_new, size: 20),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Container(
+              height: 46,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(26),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color(0x14000000),
+                    blurRadius: 10,
+                    offset: Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.search, color: Color(0xFF09A66D)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: searchController,
+                      focusNode: searchFocusNode,
+                      textInputAction: TextInputAction.search,
+                      decoration: InputDecoration(
+                        hintText: 'Search location',
+                        hintStyle: const TextStyle(
+                          fontSize: 14,
+                          color: Color(0xFF9CA3AF),
+                          fontWeight: FontWeight.w500,
+                        ),
+                        suffixIcon: isSearching
+                            ? const Padding(
+                          padding: EdgeInsets.all(14),
+                          child: SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          ),
+                        )
+                            : (searchController.text.trim().isNotEmpty
+                            ? IconButton(
+                          onPressed: () {
+                            searchController.clear();
+                            setState(() {
+                              suggestions = [];
+                              showSuggestions = false;
+                            });
+                          },
+                          icon: const Icon(Icons.close),
+                        )
+                            : null),
+                        border: InputBorder.none,
+                        isCollapsed: true,
+                      ),
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Color(0xFF111827),
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomCard() {
+    final hasLocation = selectedLatLng != null && selectedAddress.trim().isNotEmpty;
+
+    return Positioned(
+      left: 14,
+      right: 14,
+      bottom: 18,
+      child: SafeArea(
+        top: false,
+        child: Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          elevation: 4,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(22),
+              boxShadow: const [
+                BoxShadow(
+                  color: Color(0x18000000),
+                  blurRadius: 16,
+                  offset: Offset(0, 8),
+                ),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Selected Location',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 15,
+                    color: Color(0xFF111827),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFE5E7EB)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        isLoadingAddress
+                            ? 'Loading address...'
+                            : (hasLocation
+                            ? selectedAddress
+                            : 'Search or tap on map to choose location'),
+                        style: TextStyle(
+                          height: 1.4,
+                          fontSize: 13,
+                          color: hasLocation
+                              ? const Color(0xFF111827)
+                              : const Color(0xFF6B7280),
+                          fontWeight:
+                          hasLocation ? FontWeight.w600 : FontWeight.w500,
+                        ),
+                      ),
+                      if (selectedLatLng != null) ...[
+                        const SizedBox(height: 8),
+                        Text(
+                          'Lat: ${selectedLatLng!.latitude.toStringAsFixed(6)}, '
+                              'Lng: ${selectedLatLng!.longitude.toStringAsFixed(6)}',
+                          style: const TextStyle(
+                            fontSize: 11,
+                            color: Color(0xFF6B7280),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  height: 50,
+                  child: ElevatedButton(
+                    onPressed: _confirmLocation,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF09A66D),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                    ),
+                    child: const Text(
+                      'Use This Location',
+                      style: TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final center = selectedLatLng ?? defaultCenter;
@@ -377,7 +636,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
               mapController: _mapController,
               options: MapOptions(
                 initialCenter: center,
-                initialZoom: 15,
+                initialZoom: selectedLatLng == null ? 15 : 16,
                 onTap: (tapPosition, point) async {
                   FocusScope.of(context).unfocus();
 
@@ -392,7 +651,7 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
               children: [
                 TileLayer(
                   urlTemplate:
-                  'https://a.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
+                  'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
                   subdomains: const ['a', 'b', 'c', 'd'],
                   userAgentPackageName: 'com.example.ecoscan',
                 ),
@@ -401,189 +660,55 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                     markers: [
                       Marker(
                         point: selectedLatLng!,
-                        width: 64,
-                        height: 64,
+                        width: 28,
+                        height: 34,
                         child: const Icon(
-                          Icons.location_pin,
-                          size: 50,
-                          color: Colors.redAccent,
+                          Icons.location_on,
+                          size: 28,
+                          color: Color(0xFF0E9F6E),
                         ),
                       ),
                     ],
                   ),
               ],
             ),
-
-            SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-                child: Row(
-                  children: [
-                    Material(
-                      elevation: 5,
-                      borderRadius: BorderRadius.circular(16),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () => Navigator.pop(context),
-                        child: Container(
-                          width: 50,
-                          height: 50,
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: const Icon(
-                            Icons.arrow_back_ios_new,
-                            size: 20,
-                            color: Colors.black87,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Material(
-                        elevation: 5,
-                        borderRadius: BorderRadius.circular(18),
-                        child: TextField(
-                          controller: searchController,
-                          focusNode: searchFocusNode,
-                          textInputAction: TextInputAction.search,
-                          decoration: InputDecoration(
-                            hintText: 'Search location...',
-                            prefixIcon: const Icon(Icons.search),
-                            suffixIcon: isSearching
-                                ? const Padding(
-                              padding: EdgeInsets.all(14),
-                              child: SizedBox(
-                                width: 18,
-                                height: 18,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            )
-                                : (searchController.text.trim().isNotEmpty
-                                ? IconButton(
-                              onPressed: () {
-                                searchController.clear();
-                                setState(() {
-                                  suggestions = [];
-                                  showSuggestions = false;
-                                });
-                              },
-                              icon: const Icon(Icons.close),
-                            )
-                                : null),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(18),
-                              borderSide: BorderSide.none,
-                            ),
-                            filled: true,
-                            fillColor: Colors.white,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 16,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
+            _buildTopControls(),
             _buildSuggestionPanel(),
-
             Positioned(
               right: 16,
-              bottom: 170,
-              child: FloatingActionButton(
-                heroTag: 'gps',
-                backgroundColor: Colors.white,
-                foregroundColor: Colors.black87,
-                onPressed: _goToCurrentLocation,
-                child: const Icon(Icons.my_location),
-              ),
-            ),
-
-            Positioned(
-              bottom: 0,
-              left: 0,
-              right: 0,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
-                decoration: const BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(24),
+              bottom: 220,
+              child: Column(
+                children: [
+                  _circleMapButton(
+                    icon: Icons.my_location,
+                    onTap: _goToCurrentLocation,
                   ),
-                  boxShadow: [
-                    BoxShadow(
-                      blurRadius: 12,
-                      color: Colors.black12,
-                      offset: Offset(0, -2),
-                    ),
-                  ],
-                ),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Selected Location',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w800,
-                        fontSize: 16,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      isLoadingAddress
-                          ? 'Loading address...'
-                          : (selectedAddress.isEmpty
-                          ? 'Search or tap on map to choose location'
-                          : selectedAddress),
-                      style: const TextStyle(
-                        height: 1.4,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    if (selectedLatLng != null)
-                      Text(
-                        'Lat: ${selectedLatLng!.latitude.toStringAsFixed(6)}, '
-                            'Lng: ${selectedLatLng!.longitude.toStringAsFixed(6)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          color: Colors.grey,
-                        ),
-                      ),
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      height: 54,
-                      child: ElevatedButton(
-                        onPressed: _confirmLocation,
-                        style: ElevatedButton.styleFrom(
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(18),
-                          ),
-                        ),
-                        child: const Text(
-                          'Confirm Location',
-                          style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 15,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  const SizedBox(height: 12),
+                  _circleMapButton(
+                    icon: Icons.add,
+                    onTap: () {
+                      final currentZoom = _mapController.camera.zoom;
+                      _mapController.move(
+                        _mapController.camera.center,
+                        currentZoom + 1,
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _circleMapButton(
+                    icon: Icons.remove,
+                    onTap: () {
+                      final currentZoom = _mapController.camera.zoom;
+                      _mapController.move(
+                        _mapController.camera.center,
+                        currentZoom - 1,
+                      );
+                    },
+                  ),
+                ],
               ),
             ),
+            _buildBottomCard(),
           ],
         ),
       ),

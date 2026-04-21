@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:intl/intl.dart';
-import '../utils/app_colors.dart';
 
+import '../utils/app_colors.dart';
 import 'pickuptrackingpage.dart';
 import 'location_picker_page.dart';
 
@@ -23,29 +23,65 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
 
   bool isLoading = true;
   bool isUpdating = false;
+  bool isCollector = false;
 
   Map<String, dynamic>? pickup;
   List<Map<String, dynamic>> pickupItems = [];
 
   final List<String> timeSlots = [
-    '09:00 - 11:00',
-    '11:00 - 01:00',
-    '02:00 - 04:00',
-    '04:00 - 06:00',
+    '9:00 AM - 11:00 AM',
+    '11:00 AM - 1:00 PM',
+    '2:00 PM - 4:00 PM',
+    '4:00 PM - 6:00 PM',
   ];
 
   @override
   void initState() {
     super.initState();
-    fetchPickupDetails();
+    initializePage();
   }
 
-  Future<void> fetchPickupDetails() async {
+  Future<void> initializePage() async {
     try {
       setState(() {
         isLoading = true;
       });
 
+      await loadCurrentUserRole();
+      await fetchPickupDetails();
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to initialize pickup details: $e')),
+      );
+    } finally {
+      if (!mounted) return;
+      setState(() {
+        isLoading = false;
+      });
+    }
+  }
+
+  Future<void> loadCurrentUserRole() async {
+    final user = supabase.auth.currentUser;
+    if (user == null) return;
+
+    final profile = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle();
+
+    final role = (profile?['role'] ?? 'user').toString().trim().toLowerCase();
+
+    if (!mounted) return;
+    setState(() {
+      isCollector = role == 'collector';
+    });
+  }
+
+  Future<void> fetchPickupDetails() async {
+    try {
       final pickupResponse = await supabase
           .from('pickup')
           .select()
@@ -74,7 +110,7 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
 
         final cartMap = {
           for (final row in List<Map<String, dynamic>>.from(cartResponse))
-            row['cart_id']: row['image_url']
+            row['cart_id']: row['image_url'],
         };
 
         mergedItems = mergedItems.map((item) {
@@ -96,11 +132,6 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to fetch pickup details: $e')),
       );
-    } finally {
-      if (!mounted) return;
-      setState(() {
-        isLoading = false;
-      });
     }
   }
 
@@ -109,14 +140,26 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     return status;
   }
 
+  String get pickupTitle {
+    if (pickupItems.isEmpty) {
+      return 'Mixed Recycle Items';
+    }
+
+    if (pickupItems.length == 1) {
+      return (pickupItems.first['item_name'] ?? 'Recycle Item').toString();
+    }
+
+    return '${pickupItems.length} Recycle Items';
+  }
+
   bool get canCancel {
-    final status = (pickup?['status'] ?? '').toString().toLowerCase();
-    return status == 'scheduled';
+    final status = (pickup?['status'] ?? '').toString().trim().toLowerCase();
+    return !isCollector && status == 'scheduled';
   }
 
   bool get canReschedule {
-    final status = (pickup?['status'] ?? '').toString().toLowerCase();
-    return status == 'scheduled';
+    final status = (pickup?['status'] ?? '').toString().trim().toLowerCase();
+    return !isCollector && status == 'scheduled';
   }
 
   bool get canTrack {
@@ -155,12 +198,14 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
       );
     } on PostgrestException catch (e) {
       if (!mounted) return;
+
       String message = 'Failed to reschedule pickup';
       if (e.code == '42501') {
         message = 'Permission denied. Please check pickup update policy.';
       } else if (e.message.isNotEmpty) {
         message = e.message;
       }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
@@ -196,12 +241,14 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
       );
     } on PostgrestException catch (e) {
       if (!mounted) return;
+
       String message = 'Failed to cancel pickup';
       if (e.code == '42501') {
         message = 'Permission denied. Please check pickup update policy.';
       } else if (e.message.isNotEmpty) {
         message = e.message;
       }
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(message)),
       );
@@ -261,13 +308,14 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
         ? DateTime.parse(pickup!['pickup_date'])
         : DateTime.now().add(const Duration(days: 1));
 
-    String tempTimeSlot =
-    (pickup?['time_slot'] ?? '09:00 - 11:00').toString();
+    String tempTimeSlot = (pickup?['time_slot'] ?? '09:00 - 11:00').toString();
 
     String tempAddress = (pickup?['address'] ?? '').toString();
+
     double? tempLatitude = pickup?['latitude'] != null
         ? (pickup!['latitude'] as num).toDouble()
         : null;
+
     double? tempLongitude = pickup?['longitude'] != null
         ? (pickup!['longitude'] as num).toDouble()
         : null;
@@ -301,8 +349,10 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
                         if (result != null && result is Map<String, dynamic>) {
                           setModalState(() {
                             tempAddress = (result['address'] ?? '').toString();
-                            tempLatitude = (result['latitude'] as num?)?.toDouble();
-                            tempLongitude = (result['longitude'] as num?)?.toDouble();
+                            tempLatitude =
+                                (result['latitude'] as num?)?.toDouble();
+                            tempLongitude =
+                                (result['longitude'] as num?)?.toDouble();
                           });
                         }
                       },
@@ -348,7 +398,8 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
                           context: context,
                           initialDate: tempDate,
                           firstDate: DateTime.now(),
-                          lastDate: DateTime.now().add(const Duration(days: 90)),
+                          lastDate:
+                          DateTime.now().add(const Duration(days: 90)),
                         );
 
                         if (picked != null) {
@@ -443,6 +494,7 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
       );
     }
   }
+
   IconData getItemIcon(String category) {
     final lower = category.toLowerCase();
 
@@ -479,7 +531,20 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     double rw(double value) => value * scale;
 
     final category = (item['category'] ?? '').toString();
-    final imageUrl = (item['image_url'] ?? '').toString().trim();
+    final rawImageUrl = (item['image_url'] ?? '').toString().trim();
+
+    String finalImageUrl = rawImageUrl;
+
+    // If database stores only storage path instead of full URL,
+    // convert it into a public URL here.
+    if (rawImageUrl.isNotEmpty && !rawImageUrl.startsWith('http')) {
+      finalImageUrl = supabase.storage
+          .from('RECYCLE-ITEM-IMAGES') // change if your real bucket id is different
+          .getPublicUrl(rawImageUrl);
+    }
+
+    debugPrint('rawImageUrl: $rawImageUrl');
+    debugPrint('finalImageUrl: $finalImageUrl');
 
     return Container(
       width: rw(46),
@@ -489,11 +554,14 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
         borderRadius: BorderRadius.circular(rw(14)),
       ),
       clipBehavior: Clip.antiAlias,
-      child: imageUrl.isNotEmpty
+      child: finalImageUrl.isNotEmpty
           ? Image.network(
-        imageUrl,
+        finalImageUrl,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) {
+        errorBuilder: (_, error, stackTrace) {
+          debugPrint('Image load failed: $finalImageUrl');
+          debugPrint('Image error: $error');
+
           return Center(
             child: Icon(
               getItemIcon(category),
@@ -528,9 +596,9 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     double rf(double value) => value * scale;
 
     final category = (item['category'] ?? '').toString();
-    final quantity = (item['quantity'] ?? 1).toInt();
-    final weight = (item['weight'] ?? 0).toDouble();
-    final co2 = (item['co2_reduction'] ?? 0).toDouble();
+    final quantity = ((item['quantity'] ?? 1) as num).toInt();
+    final weight = ((item['weight'] ?? 0) as num).toDouble();
+    final co2 = ((item['co2_reduction'] ?? 0) as num).toDouble();
 
     return Container(
       margin: EdgeInsets.only(bottom: rw(12)),
@@ -656,6 +724,11 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     double rw(double value) => value * scale;
     double rf(double value) => value * scale;
 
+    final totalWeight =
+    ((pickup!['total_weight'] ?? 0) as num).toDouble();
+    final totalCo2 =
+    ((pickup!['total_co2_reduction'] ?? 0) as num).toDouble();
+
     return Container(
       padding: EdgeInsets.all(rw(16)),
       decoration: BoxDecoration(
@@ -674,18 +747,35 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
           ),
           SizedBox(height: rw(12)),
           if (pickupItems.isEmpty)
-            const Text(
-              'No items found',
-              style: TextStyle(color: Color(0xFF64748B)),
+            Container(
+              width: double.infinity,
+              padding: EdgeInsets.symmetric(
+                horizontal: rw(14),
+                vertical: rw(14),
+              ),
+              decoration: BoxDecoration(
+                color: const Color(0xFFF8FAFC),
+                borderRadius: BorderRadius.circular(rw(16)),
+              ),
+              child: Text(
+                'No items found',
+                style: TextStyle(
+                  fontSize: rf(13),
+                  color: const Color(0xFF64748B),
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
             )
           else
             ...pickupItems.map((item) => buildItem(item, scale)),
+          SizedBox(height: rw(2)),
           const Divider(),
+          SizedBox(height: rw(2)),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                '${(pickup!['total_weight'] ?? 0).toDouble().toStringAsFixed(1)} kg',
+                '${totalWeight.toStringAsFixed(1)} kg',
                 style: TextStyle(
                   color: AppColors.primaryGreen,
                   fontWeight: FontWeight.w800,
@@ -693,7 +783,7 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
                 ),
               ),
               Text(
-                '+${(pickup!['total_co2_reduction'] ?? 0).toDouble().toStringAsFixed(2)} CO₂',
+                '+${totalCo2.toStringAsFixed(2)} CO₂',
                 style: TextStyle(
                   color: AppColors.primaryGreen,
                   fontWeight: FontWeight.w800,
@@ -704,6 +794,191 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
           ),
         ],
       ),
+    );
+  }
+
+  Widget buildTopBar(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return Row(
+      children: [
+        InkWell(
+          onTap: () => Navigator.pop(context),
+          borderRadius: BorderRadius.circular(rw(20)),
+          child: Container(
+            width: rw(40),
+            height: rw(40),
+            decoration: BoxDecoration(
+              color: const Color(0xFFF7F8FA),
+              borderRadius: BorderRadius.circular(rw(20)),
+            ),
+            child: Icon(
+              Icons.arrow_back_ios_new,
+              size: rw(18),
+            ),
+          ),
+        ),
+        SizedBox(width: rw(12)),
+        Expanded(
+          child: Text(
+            'Pickup Details',
+            style: TextStyle(
+              fontSize: rf(21),
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ),
+        ElevatedButton(
+          style: ElevatedButton.styleFrom(
+            backgroundColor: const Color(0xFFF1F5F9),
+            foregroundColor: Colors.black87,
+            elevation: 0,
+            padding: EdgeInsets.symmetric(
+              horizontal: rw(16),
+              vertical: rw(10),
+            ),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(rw(16)),
+            ),
+          ),
+          onPressed: canTrack
+              ? () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => PickupTrackingPage(
+                  pickupId: widget.pickupId,
+                ),
+              ),
+            );
+
+            await fetchPickupDetails();
+          }
+              : null,
+          child: Text(
+            'Track',
+            style: TextStyle(
+              fontSize: rf(12.5),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget buildHeroCard(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    return Container(
+      padding: EdgeInsets.all(rw(16)),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [
+            Color(0xFF0A7A53),
+            Color(0xFF00A67A),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(rw(22)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            formatStatus(pickup!['status']),
+            style: TextStyle(
+              color: const Color(0xFFBDE8D0),
+              fontSize: rf(11),
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          SizedBox(height: rw(8)),
+          Text(
+            pickupTitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: rf(20),
+              fontWeight: FontWeight.w800,
+              height: 1.2,
+            ),
+          ),
+          SizedBox(height: rw(6)),
+          Text(
+            'ID: #PCK-${pickup!['id']}',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: rf(12),
+            ),
+          ),
+          SizedBox(height: rw(10)),
+        ],
+      ),
+    );
+  }
+
+  Widget buildBottomActions(double scale) {
+    double rw(double value) => value * scale;
+    double rf(double value) => value * scale;
+
+    if (isCollector) {
+      return const SizedBox.shrink();
+    }
+
+    return Column(
+      children: [
+        SizedBox(
+          width: double.infinity,
+          height: rw(50),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(rw(18)),
+              ),
+            ),
+            onPressed: (canReschedule && !isUpdating)
+                ? showRescheduleDialog
+                : null,
+            child: Text(
+              'Reschedule Pickup',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: rf(13),
+              ),
+            ),
+          ),
+        ),
+        SizedBox(height: rw(12)),
+        SizedBox(
+          width: double.infinity,
+          height: rw(50),
+          child: OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: canCancel ? Colors.redAccent : Colors.grey,
+              side: BorderSide(
+                color: canCancel ? Colors.redAccent : Colors.grey,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(rw(18)),
+              ),
+            ),
+            onPressed:
+            (canCancel && !isUpdating) ? showCancelPickupDialog : null,
+            child: Text(
+              'Cancel Pickup',
+              style: TextStyle(
+                fontWeight: FontWeight.w700,
+                fontSize: rf(13),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -725,154 +1000,28 @@ class _PickupDetailsPageState extends State<PickupDetailsPage> {
     final scale = (screenWidth / 390).clamp(0.84, 1.0);
 
     double rw(double value) => value * scale;
-    double rf(double value) => value * scale;
 
     return Scaffold(
       backgroundColor: const Color(0xFFF8FAF9),
       body: Stack(
         children: [
           SafeArea(
-            child: ListView(
-              padding: EdgeInsets.all(rw(16)),
-              children: [
-                Row(
-                  children: [
-                    InkWell(
-                      onTap: () => Navigator.pop(context),
-                      child: Container(
-                        width: rw(40),
-                        height: rw(40),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF7F8FA),
-                          borderRadius: BorderRadius.circular(rw(20)),
-                        ),
-                        child: Icon(
-                          Icons.arrow_back_ios_new,
-                          size: rw(18),
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: rw(12)),
-                    Expanded(
-                      child: Text(
-                        'Pickup Details',
-                        style: TextStyle(
-                          fontSize: rf(22),
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ),
-                    ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFF1F5F9),
-                        foregroundColor: Colors.black87,
-                        elevation: 0,
-                      ),
-                      onPressed: canTrack
-                          ? () async {
-                        await Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (_) => PickupTrackingPage(
-                              pickupId: widget.pickupId,
-                            ),
-                          ),
-                        );
-
-                        await fetchPickupDetails();
-                      }
-                          : null,
-                      child: const Text('Track'),
-                    ),
-                  ],
-                ),
-                SizedBox(height: rw(16)),
-                Container(
-                  padding: EdgeInsets.all(rw(16)),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [
-                        Color(0xFF0A7A53),
-                        Color(0xFF00A67A),
-                      ],
-                    ),
-                    borderRadius: BorderRadius.circular(rw(22)),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        formatStatus(pickup!['status']),
-                        style: TextStyle(
-                          color: const Color(0xFFBDE8D0),
-                          fontSize: rf(11),
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                      SizedBox(height: rw(8)),
-                      Text(
-                        'Mixed Recycle Items',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: rf(21),
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      SizedBox(height: rw(6)),
-                      Text(
-                        'ID: #PCK-${pickup!['id']}',
-                        style: TextStyle(
-                          color: Colors.white70,
-                          fontSize: rf(12),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                SizedBox(height: rw(16)),
-                buildInfoCard(scale),
-                SizedBox(height: rw(16)),
-                buildItemsCard(scale),
-                SizedBox(height: rw(18)),
-                SizedBox(
-                  width: double.infinity,
-                  height: rw(50),
-                  child: OutlinedButton(
-                    onPressed:
-                    (canReschedule && !isUpdating) ? showRescheduleDialog : null,
-                    child: Text(
-                      'Reschedule Pickup',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: rf(13),
-                      ),
-                    ),
-                  ),
-                ),
-                SizedBox(height: rw(12)),
-                SizedBox(
-                  width: double.infinity,
-                  height: rw(50),
-                  child: OutlinedButton(
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor:
-                      canCancel ? Colors.redAccent : Colors.grey,
-                      side: BorderSide(
-                        color: canCancel ? Colors.redAccent : Colors.grey,
-                      ),
-                    ),
-                    onPressed:
-                    (canCancel && !isUpdating) ? showCancelPickupDialog : null,
-                    child: Text(
-                      'Cancel Pickup',
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: rf(13),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+            child: RefreshIndicator(
+              onRefresh: initializePage,
+              child: ListView(
+                padding: EdgeInsets.all(rw(16)),
+                children: [
+                  buildTopBar(scale),
+                  SizedBox(height: rw(16)),
+                  buildHeroCard(scale),
+                  SizedBox(height: rw(16)),
+                  buildInfoCard(scale),
+                  SizedBox(height: rw(16)),
+                  buildItemsCard(scale),
+                  SizedBox(height: rw(18)),
+                  buildBottomActions(scale),
+                ],
+              ),
             ),
           ),
           if (isUpdating)

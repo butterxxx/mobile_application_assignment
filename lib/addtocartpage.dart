@@ -284,6 +284,14 @@ class _AddToCartPageState extends State<AddToCartPage> {
       return;
     }
 
+    if (totalWeight < 5.0) {
+      _showSnackBar(
+        'Pickup is only available for 5.0 kg and above. '
+            'Current selected weight: ${totalWeight.toStringAsFixed(1)} kg',
+      );
+      return;
+    }
+
     Navigator.push(
       context,
       MaterialPageRoute(builder: (_) => const SchedulePickupPage()),

@@ -36,6 +36,8 @@ class _ProfilePageState extends State<ProfilePage> {
   double co2Reduction = 0;
   String accountStatus = 'active';
 
+  bool isLoggingOutAfterPasswordChange = false;
+
   @override
   void initState() {
     super.initState();
@@ -202,20 +204,12 @@ class _ProfilePageState extends State<ProfilePage> {
     bool obscureConfirm = true;
     bool isSubmitting = false;
 
-    await showDialog(
+    final bool? passwordChanged = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) {
-            Future<void> closeDialog() async {
-              FocusManager.instance.primaryFocus?.unfocus();
-              await Future.delayed(const Duration(milliseconds: 80));
-              if (dialogContext.mounted) {
-                Navigator.of(dialogContext).pop();
-              }
-            }
-
             Future<void> submitChangePassword() async {
               FocusManager.instance.primaryFocus?.unfocus();
 
@@ -223,6 +217,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
               final user = supabase.auth.currentUser;
               if (user == null) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(content: Text('User not logged in')),
                 );
@@ -231,6 +226,7 @@ class _ProfilePageState extends State<ProfilePage> {
 
               final email = user.email;
               if (email == null || email.trim().isEmpty) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text('Email not found for this account'),
@@ -243,6 +239,7 @@ class _ProfilePageState extends State<ProfilePage> {
               final newPassword = newPasswordController.text.trim();
 
               if (oldPassword == newPassword) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
                     content: Text(
@@ -258,39 +255,22 @@ class _ProfilePageState extends State<ProfilePage> {
                   isSubmitting = true;
                 });
 
+                // Re-verify old password
                 await supabase.auth.signInWithPassword(
                   email: email,
                   password: oldPassword,
                 );
 
+                // Update to new password
                 await supabase.auth.updateUser(
                   UserAttributes(password: newPassword),
                 );
 
                 if (dialogContext.mounted) {
-                  await closeDialog();
+                  Navigator.of(dialogContext).pop(true);
                 }
-
-                await supabase.auth.signOut();
-
-                if (!mounted) return;
-
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                      'Password changed successfully. Please login again with your new password.',
-                    ),
-                  ),
-                );
-
-                Navigator.pushAndRemoveUntil(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const LoginPage(),
-                  ),
-                      (route) => false,
-                );
               } on AuthException catch (e) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
@@ -301,6 +281,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                 );
               } catch (e) {
+                if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text('Failed to change password: $e'),
@@ -451,7 +432,9 @@ class _ProfilePageState extends State<ProfilePage> {
                 ),
                 actions: [
                   TextButton(
-                    onPressed: isSubmitting ? null : closeDialog,
+                    onPressed: isSubmitting
+                        ? null
+                        : () => Navigator.of(dialogContext).pop(false),
                     child: const Text('Cancel'),
                   ),
                   ElevatedButton(
@@ -471,10 +454,52 @@ class _ProfilePageState extends State<ProfilePage> {
         );
       },
     );
+
     oldPasswordController.dispose();
     newPasswordController.dispose();
     confirmPasswordController.dispose();
+
+    if (passwordChanged == true) {
+      if (!mounted) return;
+
+      setState(() {
+        isLoggingOutAfterPasswordChange = true;
+      });
+
+      // Let dialog close fully first
+      await Future.delayed(const Duration(milliseconds: 200));
+
+      if (!mounted) return;
+
+      if (passwordChanged == true) {
+        if (!mounted) return;
+
+        setState(() {
+          isLoggingOutAfterPasswordChange = true;
+        });
+
+        await Future.delayed(const Duration(milliseconds: 250));
+
+        if (!mounted) return;
+
+        await supabase.auth.signOut();
+
+        if (!mounted) return;
+
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (_) => const LoginPage(
+              successMessage:
+              'Password changed successfully. Please login again with your new password.',
+            ),
+          ),
+              (route) => false,
+        );
+      }
+
+    }
   }
+
   Future<void> deactivateAccount() async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -894,147 +919,175 @@ class _ProfilePageState extends State<ProfilePage> {
 
     return Scaffold(
       backgroundColor: const Color(0xFFF6F8F7),
-      body: isProfileLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SafeArea(
-        child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-              child: Row(
-                children: [
-                  InkWell(
-                    onTap: () => Navigator.pop(context),
-                    borderRadius: BorderRadius.circular(18),
-                    child: Container(
-                      width: 38,
-                      height: 38,
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(19),
+      body: Stack(
+        children: [
+          isProfileLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SafeArea(
+            child: Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+                  child: Row(
+                    children: [
+                      InkWell(
+                        onTap: () => Navigator.pop(context),
+                        borderRadius: BorderRadius.circular(18),
+                        child: Container(
+                          width: 38,
+                          height: 38,
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(19),
+                          ),
+                          child: const Icon(
+                            Icons.arrow_back_ios_new,
+                            size: 17,
+                          ),
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.arrow_back_ios_new,
-                        size: 17,
+                      const SizedBox(width: 10),
+                      const Expanded(
+                        child: Text(
+                          'My Profile',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF1E293B),
+                          ),
+                        ),
                       ),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 10),
-                  const Expanded(
-                    child: Text(
-                      'My Profile',
-                      style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF1E293B),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
+                    children: [
+                      _buildProfileHeaderCard(displayName),
+                      const SizedBox(height: 14),
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4, bottom: 6),
+                        child: Text(
+                          'PERSONAL INFO',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF94A3B8),
+                            letterSpacing: 0.7,
+                          ),
+                        ),
                       ),
-                    ),
+                      _buildInputField(
+                        label: 'Full Name',
+                        controller: fullNameController,
+                        icon: Icons.person_outline,
+                      ),
+                      _buildInputField(
+                        label: 'Phone Number',
+                        controller: phoneController,
+                        icon: Icons.phone_outlined,
+                        keyboardType: TextInputType.phone,
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.only(left: 4, bottom: 6, top: 2),
+                        child: Text(
+                          'ACCOUNT',
+                          style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w800,
+                            color: Color(0xFF94A3B8),
+                            letterSpacing: 0.7,
+                          ),
+                        ),
+                      ),
+                      _buildSimpleTile(
+                        icon: Icons.lock_outline,
+                        title: 'Change Password',
+                        iconColor: Colors.blue,
+                        onTap: isLoggingOutAfterPasswordChange ? null : changePassword,
+                      ),
+                      _buildSimpleTile(
+                        icon: Icons.person_off_outlined,
+                        title: 'Deactivate Account',
+                        iconColor: Colors.redAccent,
+                        onTap: isLoggingOutAfterPasswordChange ? null : deactivateAccount,
+                      ),
+                      const SizedBox(height: 6),
+                      SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: ElevatedButton(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.primaryGreen,
+                            foregroundColor: Colors.white,
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                          ),
+                          onPressed: (isLoading || isLoggingOutAfterPasswordChange)
+                              ? null
+                              : saveProfile,
+                          child: isLoading
+                              ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(
+                              color: Colors.white,
+                              strokeWidth: 2.2,
+                            ),
+                          )
+                              : const Text(
+                            'Save Changes',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      TextButton(
+                        onPressed: isLoggingOutAfterPasswordChange ? null : logOut,
+                        child: const Text(
+                          'Log Out',
+                          style: TextStyle(
+                            color: Colors.redAccent,
+                            fontSize: 14.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 18),
-                children: [
-                  _buildProfileHeaderCard(displayName),
-                  const SizedBox(height: 14),
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4, bottom: 6),
-                    child: Text(
-                      'PERSONAL INFO',
+          ),
+
+          if (isLoggingOutAfterPasswordChange)
+            Container(
+              color: Colors.black.withOpacity(0.20),
+              child: const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 14),
+                    Text(
+                      'Logging out...',
                       style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF94A3B8),
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                  ),
-                  _buildInputField(
-                    label: 'Full Name',
-                    controller: fullNameController,
-                    icon: Icons.person_outline,
-                  ),
-                  _buildInputField(
-                    label: 'Phone Number',
-                    controller: phoneController,
-                    icon: Icons.phone_outlined,
-                    keyboardType: TextInputType.phone,
-                  ),
-                  const Padding(
-                    padding: EdgeInsets.only(left: 4, bottom: 6, top: 2),
-                    child: Text(
-                      'ACCOUNT',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF94A3B8),
-                        letterSpacing: 0.7,
-                      ),
-                    ),
-                  ),
-                  _buildSimpleTile(
-                    icon: Icons.lock_outline,
-                    title: 'Change Password',
-                    iconColor: Colors.blue,
-                    onTap: changePassword,
-                  ),
-                  _buildSimpleTile(
-                    icon: Icons.person_off_outlined,
-                    title: 'Deactivate Account',
-                    iconColor: Colors.redAccent,
-                    onTap: deactivateAccount,
-                  ),
-                  const SizedBox(height: 6),
-                  SizedBox(
-                    width: double.infinity,
-                    height: 48,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primaryGreen,
-                        foregroundColor: Colors.white,
-                        elevation: 0,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
-                        ),
-                      ),
-                      onPressed: isLoading ? null : saveProfile,
-                      child: isLoading
-                          ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2.2,
-                        ),
-                      )
-                          : const Text(
-                        'Save Changes',
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  TextButton(
-                    onPressed: logOut,
-                    child: const Text(
-                      'Log Out',
-                      style: TextStyle(
-                        color: Colors.redAccent,
-                        fontSize: 14.5,
+                        color: Colors.white,
+                        fontSize: 14,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
