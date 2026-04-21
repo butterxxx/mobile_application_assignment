@@ -618,6 +618,46 @@ class _AdminRecyclePointDetailsPageState
     );
   }
 
+  void _openPhotoPreview(String imageUrl) {
+    showDialog(
+      context: context,
+      barrierColor: Colors.black.withOpacity(0.88),
+      builder: (_) {
+        return Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.all(16),
+          child: Stack(
+            children: [
+              InteractiveViewer(
+                minScale: 0.8,
+                maxScale: 4.0,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(24),
+                  child: Image.network(
+                    imageUrl,
+                    fit: BoxFit.contain,
+                  ),
+                ),
+              ),
+              Positioned(
+                top: 10,
+                right: 10,
+                child: InkWell(
+                  onTap: () => Navigator.pop(context),
+                  child: const Icon(
+                    Icons.close_rounded,
+                    color: Colors.white,
+                    size: 26,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   InputDecoration _inputDecoration(String hintText) {
     return InputDecoration(
       hintText: hintText,
@@ -865,53 +905,62 @@ class _AdminRecyclePointDetailsPageState
 
   Widget _buildPhotoPreview() {
     final imageUrl = (_location['image_url'] ?? '').toString();
+    final hasImage = imageUrl.isNotEmpty;
 
-    return Container(
-      width: double.infinity,
-      height: 190,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        color: const Color(0xFFEFF2F5),
-        image: imageUrl.isNotEmpty
-            ? DecorationImage(
-          image: NetworkImage(imageUrl),
-          fit: BoxFit.cover,
-        )
-            : null,
-      ),
-      child: Container(
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          color: imageUrl.isNotEmpty
-              ? Colors.black.withOpacity(0.10)
-              : const Color(0xFFEFF2F5),
-          border: Border.all(
-            color: imageUrl.isEmpty
-                ? Colors.grey.shade300
-                : Colors.transparent,
-          ),
-        ),
-        child: imageUrl.isEmpty
-            ? Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: const [
-            Icon(
-              Icons.image_outlined,
-              color: Color(0xFF0FA66A),
-              size: 32,
+    return InkWell(
+      borderRadius: BorderRadius.circular(22),
+      onTap: hasImage ? () => _openPhotoPreview(imageUrl) : null,
+      child: Stack(
+        children: [
+          Container(
+            width: double.infinity,
+            height: 190,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(22),
+              color: const Color(0xFFEFF2F5),
+              image: hasImage
+                  ? DecorationImage(
+                image: NetworkImage(imageUrl),
+                fit: BoxFit.cover,
+              )
+                  : null,
             ),
-            SizedBox(height: 8),
-            Text(
-              'No photo uploaded',
-              style: TextStyle(
-                color: Color(0xFF1F2937),
-                fontSize: 14,
-                fontWeight: FontWeight.w700,
+          ),
+
+          if (!hasImage)
+            Container(
+              height: 190,
+              alignment: Alignment.center,
+              child: const Text(
+                'No photo uploaded',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-          ],
-        )
-            : const SizedBox.shrink(),
+
+          if (hasImage)
+            Positioned(
+              bottom: 12,
+              right: 12,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.4),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: const Text(
+                  'Tap to view',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
