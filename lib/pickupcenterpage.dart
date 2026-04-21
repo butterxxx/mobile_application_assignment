@@ -166,7 +166,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
     await Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => const PickupHistoryPage(),
+        builder: (_) => const ActivityHistoryPage(),
       ),
     );
     await fetchPageData();

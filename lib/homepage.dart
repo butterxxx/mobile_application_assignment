@@ -41,6 +41,8 @@ class _HomePageState extends State<HomePage> {
 
   double totalCo2Reduction = 0;
 
+  int completedActivityCount = 0;
+
   Position? _currentPosition;
 
   List<Map<String, dynamic>> nearbyStations = [];
@@ -146,33 +148,47 @@ class _HomePageState extends State<HomePage> {
       final user = supabase.auth.currentUser;
       if (user == null) return;
 
-      final response = await supabase
+      final pickupResponse = await supabase
           .from('pickup')
           .select('id, status')
           .eq('user_id', user.id);
 
-      final pickups = List<Map<String, dynamic>>.from(response);
+      final dropoffResponse = await supabase
+          .from('dropoff')
+          .select('id, status')
+          .eq('user_id', user.id);
+
+      final pickups = List<Map<String, dynamic>>.from(pickupResponse);
+      final dropoffs = List<Map<String, dynamic>>.from(dropoffResponse);
 
       if (!mounted) return;
 
-      setState(() {
-        activePickupCount = pickups.where((item) {
-          final status = (item['status'] ?? '').toString().trim();
-          return [
-            'Scheduled',
-            'Assigned',
-            'On The Way',
-            'Arrived',
-          ].contains(status);
-        }).length;
+      final activePickupTotal = pickups.where((item) {
+        final status = (item['status'] ?? '').toString().trim();
+        return [
+          'Scheduled',
+          'Assigned',
+          'On The Way',
+          'Arrived',
+        ].contains(status);
+      }).length;
 
-        completedPickupCount = pickups.where((item) {
-          final status = (item['status'] ?? '').toString().trim();
-          return status == 'Completed';
-        }).length;
+      final completedPickupTotal = pickups.where((item) {
+        final status = (item['status'] ?? '').toString().trim().toLowerCase();
+        return status == 'completed';
+      }).length;
+
+      final completedDropoffTotal = dropoffs.where((item) {
+        final status = (item['status'] ?? '').toString().trim().toLowerCase();
+        return status == 'completed';
+      }).length;
+
+      setState(() {
+        activePickupCount = activePickupTotal;
+        completedActivityCount = completedPickupTotal + completedDropoffTotal;
       });
     } catch (e) {
-      debugPrint('Failed to load pickup summary: $e');
+      debugPrint('Failed to load pickup/dropoff summary: $e');
     }
   }
 
@@ -585,7 +601,7 @@ class _HomePageState extends State<HomePage> {
               ),
               SizedBox(height: rw(8)),
               Text(
-                "Welcome back, ${widget.fullName}",
+                "Welcome, ${widget.fullName}",
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
@@ -738,7 +754,7 @@ class _HomePageState extends State<HomePage> {
                 Expanded(
                   child: _buildHeroMiniStat(
                     label: 'Done',
-                    value: '$completedPickupCount',
+                    value: '$completedActivityCount',
                     scale: scale,
                   ),
                 ),
