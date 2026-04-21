@@ -487,7 +487,8 @@ class _LocationPickerPageState extends State<LocationPickerPage> {
                         )
                             : null),
                         border: InputBorder.none,
-                        isCollapsed: true,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(vertical: 12),
                       ),
                       style: const TextStyle(
                         fontSize: 14,

@@ -853,7 +853,7 @@ class _ProfilePageState extends State<ProfilePage> {
             style: const TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w800,
-              color: Color(0xFF16A34A),
+              color: Colors.white,
             ),
           ),
         ],

@@ -50,6 +50,11 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
     return pickupHistory.take(previewCount).toList();
   }
 
+  String getPickupCardTitle(Map<String, dynamic> pickup) {
+    final title = (pickup['display_item_name'] ?? '').toString().trim();
+    return title.isNotEmpty ? title : 'Mixed Recycle Items';
+  }
+
   Future<void> fetchPageData() async {
     try {
       setState(() {
@@ -91,6 +96,28 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
         .order('created_at', ascending: false);
 
     final allPickups = List<Map<String, dynamic>>.from(response);
+
+    for (int i = 0; i < allPickups.length; i++) {
+      final pickupId = allPickups[i]['id'];
+
+      final itemsResponse = await supabase
+          .from('pickup_items')
+          .select('item_name')
+          .eq('pickup_id', pickupId)
+          .order('created_at', ascending: true);
+
+      final items = List<Map<String, dynamic>>.from(itemsResponse);
+
+      String displayTitle = 'Mixed Recycle Items';
+
+      if (items.length == 1) {
+        displayTitle = (items.first['item_name'] ?? 'Recycle Item').toString();
+      } else if (items.length > 1) {
+        displayTitle = '${items.length} Recycle Items';
+      }
+
+      allPickups[i]['display_item_name'] = displayTitle;
+    }
 
     if (!mounted) return;
 
@@ -506,7 +533,7 @@ class _PickupCenterPageState extends State<PickupCenterPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Mixed Recycle Items',
+                    getPickupCardTitle(pickup),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
